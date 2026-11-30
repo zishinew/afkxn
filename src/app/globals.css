@@ -1,0 +1,593 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0e1d4a;
+  --color-azure: #3d8deb;
+  --color-sky: #78c4e5;
+  --color-cream: #fbfbf1;
+  --color-lavender: #c9c2e8;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --ink: var(--color-ink);
+  --muted: rgb(14 29 74 / 0.6);
+  --line: rgb(14 29 74 / 0.12);
+  --wash: rgb(14 29 74 / 0.07);
+  --glass: rgb(255 255 255 / 0.5);
+  --soft-shadow: 0 18px 50px rgb(14 29 74 / 0.12), 0 2px 8px rgb(14 29 74 / 0.06);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-settle: cubic-bezier(0.23, 1, 0.32, 1);
+  --intro-size: clamp(210px, 42vmin, 340px);
+  --intro-y: 40dvh;
+
+  /* The beats panel and the slide that brings it in. */
+  --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);
+  --slide-in: 850ms;
+  --slide-out: 650ms;
+  --gutter: clamp(16px, 4.5vw, 64px);
+  --beats-w: clamp(300px, 32vw, 420px);
+  --beats-gap: clamp(24px, 5vw, 88px);
+  --beats-right: max(var(--gutter), calc((100vw - 1320px) / 2 + var(--gutter)));
+  --beats-max-h: min(620px, calc(100dvh - 200px));
+  /* How far everything else moves left so it sits centred in the space beside the panel. */
+  --beats-shift: calc((var(--beats-w) + var(--beats-gap)) / -2);
+}
+
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  margin: 0;
+  background: #cfe6ef;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-weight: 520;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ink); color: #fff; }
+button, [role="slider"] { cursor: pointer; }
+a, button { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+.svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes fade { from { opacity: 0; } }
+
+/* ── Sky ─────────────────────────────────────────────── */
+.sky { position: fixed; inset: 0; z-index: 0; background: linear-gradient(160deg, #f3f4e7, #a9d6ea 55%, #78c4e5); }
+.sky-canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease; }
+.sky-canvas[data-ready] { opacity: 1; }
+
+/* ── Stage: the one screen ───────────────────────────── */
+/* Only there to carry the beats-open state to the page and the avatar beside it. */
+.site { display: contents; }
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  max-width: 1320px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top" "hero" "bar";
+  row-gap: clamp(8px, 1.6vh, 18px);
+  padding: clamp(10px, 2vh, 20px) var(--gutter) clamp(14px, 2.6vh, 26px);
+}
+.stage:not([data-entered]) { visibility: hidden; }
+.stage[data-entered] :is(.topbar, .hero > :not(.avatar-slot), .playbar) { animation: rise 700ms var(--ease-settle) both; }
+.stage[data-entered] .topbar { animation-delay: 1100ms; }
+.stage[data-entered] .hero-name { animation: name-in 900ms var(--ease-settle) 750ms both; }
+.stage[data-entered] .hero-bio { animation-delay: 950ms; }
+.stage[data-entered] .hero-links { animation-delay: 1050ms; }
+.stage[data-entered] .hero-actions { animation-delay: 1150ms; }
+.stage[data-entered] .playbar { animation: rise 500ms var(--ease-settle) both; }
+@keyframes name-in { from { opacity: 0; translate: 0 16px; letter-spacing: 0.01em; } }
+
+.topbar { grid-area: top; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+
+/* Plain icons, like yearofziova's header: no chrome, they just lift a little on hover. */
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  transition: opacity 160ms ease, translate 160ms ease;
+}
+.icon-button svg { width: 21px; height: 21px; }
+@media (hover: hover) and (pointer: fine) { .icon-button:hover { opacity: 0.7; translate: 0 -2px; } }
+
+.solid-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.8rem;
+  min-height: 2.85rem;
+  padding: 0.5rem 1.2rem;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(14 29 74 / 0.08);
+  transition: transform 160ms ease, background-color 300ms ease, color 300ms ease;
+}
+.solid-button:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .solid-button:hover { transform: translateY(-2px); } }
+
+/* ── Hero ────────────────────────────────────────────── */
+.hero {
+  grid-area: hero;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: translate var(--slide-out) var(--ease-slide), opacity 400ms ease;
+}
+.site[data-beats-open] .hero { translate: var(--beats-shift) 0; transition-duration: var(--slide-in), 400ms; }
+/* While things slide, --tilt is set from JS (src/lib/use-slide-motion.ts): they lean into the move and settle back. */
+:is(.hero-name, .hero-bio, .hero-links, .hero-beats-button, .hero-elsewhere) { rotate: calc(var(--tilt, 0) * 1deg); transform-origin: 50% 100%; }
+.avatar-slot { display: block; width: clamp(140px, 25vh, 250px); aspect-ratio: 1; margin-bottom: clamp(-22px, -2.4vh, -8px); }
+.hero-name { position: relative; margin: 0; line-height: 1; }
+/*
+ * Clean, heavy and tightly tracked, with just a little of the hand-drawn wobble.
+ * White with a thin ink outline so it holds up over the white glows, hatched shading
+ * on the lower half of each letter, and a hatched shadow behind it. Each letter is its
+ * own span so it can hop when brushed (wordmark.tsx).
+ */
+.wordmark {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  padding: 0.04em 0.1em 0.1em;
+  font-size: clamp(64px, min(8vw, 12.5vh), 132px);
+  line-height: 1;
+  font-weight: 720;
+  letter-spacing: -0.055em;
+  color: #fff;
+  -webkit-text-stroke: 0.024em var(--ink);
+  paint-order: stroke fill;
+  filter: url(#boil-soft);
+}
+.wordmark-letter {
+  position: relative;
+  display: inline-block;
+  translate: 0 calc(var(--hop-y, 0) * 1em);
+  rotate: calc(var(--hop-r, 0) * 1deg);
+  transform-origin: 50% 85%;
+}
+.wordmark-letter::before,
+.wordmark-letter::after {
+  content: attr(data-text);
+  content: attr(data-text) / "";
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  pointer-events: none;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+/* The shading: fine azure lines that build up toward the bottom of each letter. */
+.wordmark-letter::after {
+  background-image: repeating-linear-gradient(-55deg, rgb(61 141 235 / 0.7) 0 0.013em, transparent 0.013em 0.058em);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 54%, #000 94%);
+  mask-image: linear-gradient(to bottom, transparent 54%, #000 94%);
+}
+/* The shadow: the same letters offset down and right, drawn in ink hatching. */
+.wordmark-letter::before {
+  z-index: -1;
+  translate: 0.05em 0.06em;
+  background-image: repeating-linear-gradient(-55deg, var(--ink) 0 0.022em, transparent 0.022em 0.062em);
+}
+.hero-bio {
+  max-width: min(33rem, 44vw);
+  margin: clamp(6px, 1.4vh, 14px) 0 0;
+  font-size: clamp(15px, 1.25vw, 17px);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.hero-bio p { margin: 0; }
+.hero-bio p + p { margin-top: 0.6em; }
+.hero-links { display: flex; justify-content: center; gap: 6px; margin-top: clamp(8px, 1.8vh, 18px); }
+.hero-link { position: relative; display: inline-grid; }
+/* Slides out beside the email icon when the address is copied, then fades. */
+.copied-note {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 2px);
+  padding: 4px 9px;
+  border-radius: 0.3rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  animation: copied 1.8s var(--ease-settle) both;
+}
+@keyframes copied {
+  0% { opacity: 0; translate: -6px -50%; scale: 0.9; }
+  14% { opacity: 1; translate: 0 -50%; scale: 1; }
+  78% { opacity: 1; translate: 0 -50%; }
+  100% { opacity: 0; translate: 4px -50%; }
+}
+.hero-actions { display: flex; justify-content: center; gap: 10px; margin-top: clamp(10px, 1.6vh, 16px); }
+/*
+ * Goes to another site, so it's frosted glass rather than the solid white of "beats",
+ * with an arrow after the label. On hover the arrow flies out and a fresh one slides in
+ * after it.
+ */
+.glass-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.85rem;
+  padding: 0.5rem 1rem 0.5rem 1.15rem;
+  border-radius: 0.35rem;
+  background: rgb(255 255 255 / 0.34);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.8), 0 1px 2px rgb(14 29 74 / 0.06), 0 10px 26px -8px rgb(14 29 74 / 0.18);
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+  transition: transform 160ms ease, background-color 220ms ease;
+}
+.glass-link-arrow {
+  display: grid;
+  width: 15px;
+  height: 15px;
+  overflow: hidden;
+}
+.glass-link-arrow svg {
+  grid-area: 1 / 1;
+  width: 15px;
+  height: 15px;
+  transition: translate 420ms var(--ease-slide);
+}
+.glass-link-arrow svg + svg { translate: -170% 170%; }
+.glass-link:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .glass-link:hover { transform: translateY(-2px); background: rgb(255 255 255 / 0.55); }
+  .glass-link:hover .glass-link-arrow svg:first-child { translate: 170% -170%; }
+  .glass-link:hover .glass-link-arrow svg + svg { translate: 0 0; }
+}
+.hero-beats-button[aria-expanded="true"] { background: var(--ink); color: #fff; }
+
+/* ── Beats ───────────────────────────────────────────── */
+/*
+ * Off to the right until it's asked for. It slides in on the same curve and timing
+ * as the hero moving left, so the two read as one motion, and its rows follow a beat behind.
+ */
+.beats-wrap {
+  position: fixed;
+  z-index: 25;
+  top: 50%;
+  right: var(--beats-right);
+  width: var(--beats-w);
+  display: flex;
+  translate: calc(100% + var(--beats-right) + 64px) -50%;
+  visibility: hidden;
+  transition: translate var(--slide-out) var(--ease-slide), visibility 0s linear var(--slide-out);
+}
+.beats-wrap[data-open] {
+  translate: 0 -50%;
+  visibility: visible;
+  transition: translate var(--slide-in) var(--ease-slide), visibility 0s;
+}
+.beats-wrap :is(.beats-head, .beats-list > li) {
+  opacity: 0;
+  translate: 28px 0;
+  transition: opacity 200ms ease, translate 300ms var(--ease-slide);
+}
+.beats-wrap[data-open] :is(.beats-head, .beats-list > li) {
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 500ms ease, translate 800ms var(--ease-slide);
+  transition-delay: 120ms;
+}
+.beats-wrap[data-open] .beats-list > li { transition-delay: calc(190ms + var(--i, 0) * 45ms); }
+.beats-panel {
+  width: 100%;
+  max-height: var(--beats-max-h);
+  rotate: calc(var(--tilt, 0) * 1deg);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px 12px;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: var(--soft-shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.beats-head { display: flex; align-items: baseline; gap: 10px; padding: 0 8px 14px; border-bottom: 1px solid var(--line); }
+.beats-head h2 { margin: 0; font-size: clamp(26px, 3vw, 32px); font-weight: 650; line-height: 1; letter-spacing: -0.03em; }
+.beats-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.beats-close { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; align-self: center; border-radius: 0.3rem; color: var(--ink); }
+.beats-close svg { width: 18px; height: 18px; }
+.beats-close:hover { background: var(--wash); }
+.beats-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(14 29 74 / 0.2) transparent;
+}
+.beats-list > li { padding-block: 5px; border-bottom: 1px solid var(--line); }
+.beat-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 2.6rem 3rem;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 0.35rem;
+  text-align: left;
+  color: var(--ink);
+  transition: background-color 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) { .beat-row:hover { background: var(--wash); } }
+.beat-row[data-current] { background: var(--wash); }
+.beat-cover { width: 2.75rem; height: 2.75rem; border-radius: 0.3rem; object-fit: cover; }
+.beat-cover-blank {
+  background:
+    radial-gradient(circle at var(--spot) 30%, rgb(255 255 255 / 0.9), transparent 42%),
+    linear-gradient(var(--tilt), var(--color-azure), var(--color-sky) 55%, var(--color-lavender));
+}
+.beat-name { display: grid; gap: 0.15rem; min-width: 0; }
+.beat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 640; line-height: 1.2; }
+.beat-row[data-current] .beat-title { font-weight: 700; }
+.beat-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; color: var(--muted); }
+.beat-time { font-size: 0.85rem; color: var(--muted); text-align: end; font-variant-numeric: tabular-nums; }
+.beat-state { font-size: 0.85rem; font-weight: 650; color: var(--muted); text-align: center; }
+.beat-row[data-current] .beat-state { color: var(--ink); }
+.beats-empty { padding: 24px 8px; text-align: center; color: var(--muted); }
+
+/*
+ * Speed lines: tapered ink strokes, like the motion lines in a cartoon, with the same
+ * slight hand-drawn wobble as the wordmark. They trail behind whatever is sliding (on the
+ * side it's moving away from) and shoot out with speed, longest first.
+ * --whoosh (0–1) and --whoosh-dir (-1 left, 1 right) come from use-slide-motion.ts.
+ */
+.speed-lines {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - var(--whoosh-dir, -1) * 50%);
+  width: var(--reach);
+  pointer-events: none;
+  transform-origin: 0 50%;
+  scale: calc(var(--whoosh-dir, -1) * -1) 1;
+  filter: url(#boil-soft);
+}
+.speed-lines-wordmark { --reach: clamp(56px, 8vw, 140px); --thick: 3px; top: 8%; bottom: 12%; }
+.speed-lines-avatar { --reach: 55%; --thick: 2.5px; }
+.speed-lines-panel { --reach: clamp(60px, 7vw, 110px); --thick: 2.5px; top: 10%; bottom: 10%; }
+.speed-line {
+  --k: clamp(0, (var(--whoosh, 0) - var(--from)) / (1 - var(--from)), 1);
+  position: absolute;
+  top: var(--top);
+  left: var(--start);
+  width: var(--length);
+  height: var(--thick);
+  margin-top: calc(var(--thick) / -2);
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--ink), rgb(14 29 74 / 0));
+  transform-origin: 0 50%;
+  scale: var(--k) 1;
+  opacity: calc(var(--k) * 0.8);
+}
+
+/* ── Player bar ──────────────────────────────────────── */
+.playbar {
+  grid-area: bar;
+  justify-self: center;
+  width: min(760px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 18px 8px 8px;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: var(--soft-shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.playbar-button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 0.3rem; color: var(--ink); transition: background-color 160ms ease; }
+.playbar-button:hover { background: var(--wash); }
+.playbar-button:active { transform: scale(0.94); }
+.playbar-button svg { width: 20px; height: 20px; }
+.playbar-skip svg { width: 17px; height: 17px; }
+.playbar-info { min-width: 0; flex: 0 1 190px; display: grid; }
+.playbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.playbar-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+.progress { position: relative; flex: 1; min-width: 80px; height: 30px; display: flex; align-items: center; touch-action: none; }
+.progress-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--ink) var(--progress, 0%), rgb(14 29 74 / 0.16) var(--progress, 0%));
+}
+.progress-thumb {
+  position: absolute;
+  left: var(--progress, 0%);
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(14 29 74 / 0.35);
+  transition: scale 160ms ease;
+}
+.progress:hover .progress-thumb, .progress:active .progress-thumb { scale: 1.2; }
+.playbar-time { flex: none; min-width: 78px; text-align: right; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ── Entry screen ────────────────────────────────────── */
+.entry { position: fixed; inset: 0; z-index: 40; }
+.entry-target { position: absolute; inset: 0; width: 100%; background: transparent; }
+.entry-target:focus-visible { outline: none; }
+.entry-prompt {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--intro-y) + var(--intro-size) * 0.47 + 14px);
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  animation: rise 700ms var(--ease-settle) 500ms both;
+}
+.entry-text { font-size: clamp(16px, 2.2vmin, 18px); font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; color: var(--ink); animation: breathe 2.6s ease-in-out 1.2s infinite; }
+.entry-target:focus-visible .entry-text { outline: 2px solid var(--ink); outline-offset: 6px; border-radius: 4px; }
+.entry-hint { font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted); }
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.entry-leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, rgb(255 255 250 / 0.45), rgb(255 255 250 / 0.12) 55%, transparent 80%);
+  transition: opacity 1s ease;
+}
+.entry-leaving[data-gone] { opacity: 0; }
+
+/* ── Avatar ──────────────────────────────────────────── */
+.avatar-dock {
+  position: fixed;
+  z-index: 45;
+  left: 50%;
+  top: var(--intro-y);
+  width: var(--intro-size);
+  height: var(--intro-size);
+  translate: -50% -50%;
+  rotate: calc(var(--tilt, 0) * 1deg);
+  transform-origin: 50% 85%;
+  pointer-events: none;
+  transition:
+    left 1s var(--ease-settle), top 1s var(--ease-settle), width 1s var(--ease-settle), height 1s var(--ease-settle),
+    translate var(--slide-out) var(--ease-slide), opacity 400ms ease;
+}
+.avatar-dock[data-entered] {
+  left: var(--dock-x);
+  top: var(--dock-y);
+  width: var(--dock-size);
+  height: var(--dock-size);
+  pointer-events: auto;
+  transition-delay: 250ms, 250ms, 250ms, 250ms, 0s, 0s;
+}
+/* Moves with the hero it sits in. */
+.site[data-beats-open] .avatar-dock[data-entered] {
+  translate: calc(-50% + var(--beats-shift)) -50%;
+  transition-duration: 1s, 1s, 1s, 1s, var(--slide-in), 400ms;
+}
+.avatar { position: relative; display: block; width: 100%; height: 100%; cursor: pointer; }
+
+.avatar-art { position: absolute; inset: 0; animation: float 5.5s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5%); } }
+.avatar-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+  /* Nods with the kick and leans toward the pointer. */
+  transform-origin: 50% 85%;
+  translate: 0 calc(var(--beat, 0) * -3.5%);
+  rotate: calc(var(--lean, 0) * 3deg - var(--beat, 0) * 1.5deg);
+  scale: calc(1 + var(--beat, 0) * 0.025);
+  /* No frame or backing: where the drawing is cut off, it fades into the sky. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 93%), linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent 93%), linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-composite: intersect;
+  /* The same soft white glow as the stars in the background. */
+  filter: drop-shadow(0 0 1.5px rgb(255 255 255 / 0.9)) drop-shadow(0 0 18px rgb(255 255 255 / 0.7));
+  transition: filter 900ms ease;
+}
+/* Dozing on the entry screen: a little faded, like the sky before it wakes. */
+.avatar[data-asleep] .avatar-art img { filter: saturate(0.55) brightness(1.04) drop-shadow(0 0 1.5px rgb(255 255 255 / 0.9)) drop-shadow(0 0 18px rgb(255 255 255 / 0.5)); }
+.avatar[data-asleep] .avatar-art { animation: doze 3.4s ease-in-out infinite; }
+@keyframes doze { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(1.5%) rotate(-3deg); } }
+.avatar:not([data-asleep]) .avatar-art { animation: wake 700ms var(--ease-spring), float 5.5s ease-in-out 700ms infinite; }
+@keyframes wake { 0% { transform: scale(1); } 35% { transform: scale(1.06, 0.95); } 70% { transform: scale(0.98, 1.03); } 100% { transform: scale(1); } }
+.avatar-zzz { position: absolute; left: 72%; top: 18%; width: 0; height: 0; pointer-events: none; }
+.avatar-zzz span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: calc(var(--intro-size) * 0.09);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 10px rgb(255 255 255 / 0.9), 0 1px 3px rgb(14 29 74 / 0.25);
+  opacity: 0;
+  animation: zzz 3s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 1s);
+}
+@keyframes zzz {
+  0% { opacity: 0; translate: 0 0; scale: 0.6; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: calc(var(--intro-size) * 0.16) calc(var(--intro-size) * -0.28); scale: 1.15; }
+}
+.avatar-burst { position: absolute; left: 50%; top: 34%; width: 0; height: 0; pointer-events: none; }
+.avatar-bit {
+  position: absolute;
+  left: calc(var(--size) / -2);
+  top: calc(var(--size) / -2);
+  width: var(--size);
+  height: var(--size);
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 0.95));
+  animation: burst 1.1s var(--ease-settle) forwards;
+}
+.avatar-bit svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@keyframes burst {
+  0% { transform: rotate(var(--angle)) translateX(0) rotate(calc(var(--angle) * -1)) scale(0.2); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: rotate(var(--angle)) translateX(var(--distance)) rotate(calc(var(--angle) * -1 + var(--spin))) scale(1); opacity: 0; }
+}
+
+.playbar { position: relative; z-index: 26; }
+.sheet-backdrop { display: none; }
+@media (max-width: 860px) {
+  :root { --intro-y: 38dvh; }
+  .avatar-slot { width: clamp(130px, 24vh, 210px); }
+  .wordmark { font-size: clamp(56px, min(18vw, 10vh), 92px); }
+}
+/* ── Phones: no room side by side, so the panel takes the screen and the rest steps back ── */
+@media (max-width: 719px) {
+  :root {
+    --beats-w: calc(100vw - 24px);
+    --beats-right: 12px;
+    --beats-shift: -30vw;
+    --beats-max-h: min(620px, calc(100dvh - 190px));
+  }
+  .hero-bio { max-width: 33rem; }
+  .site[data-beats-open] :is(.hero, .avatar-dock[data-entered]) { opacity: 0; }
+  .beats-panel { background: rgb(255 255 255 / 0.85); }
+  .sheet-backdrop { display: block; position: fixed; inset: 0; z-index: 20; background: transparent; }
+}
+@media (max-width: 560px) {
+  .playbar { gap: 10px; padding-right: 14px; }
+  .playbar-skip, .playbar-time { display: none; }
+  .playbar-info { flex: 1 1 0; }
+  .progress { flex: 1 1 0; }
+  .beat-row { grid-template-columns: auto minmax(0, 1fr) 2.4rem 2.6rem; gap: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

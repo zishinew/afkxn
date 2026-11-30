@@ -1,0 +1,210 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Beat } from "@/data/beats";
+
+type Player = {
+  beats: Beat[];
+  /** The beat in the player bar; null until a visitor plays one from the list. */
+  current: Beat | null;
+  playing: boolean;
+  /** Whether the looping site music is playing. */
+  musicOn: boolean;
+  /** Starts the site music. Must be called from a click. */
+  startMusic: () => void;
+  toggleMusic: () => void;
+  /** Plays a beat from the top, or pauses/resumes it if it's already the current one. */
+  play: (beat: Beat) => void;
+  toggle: () => void;
+  next: () => void;
+  previous: () => void;
+  seek: (fraction: number) => void;
+  /** The beat's audio element, for things that redraw every frame (the progress line). */
+  audio: () => HTMLAudioElement | null;
+  /** The low end of whatever is playing right now, 0 to 1. Cheap enough to call every frame. */
+  readLevel: () => number;
+};
+
+const PlayerContext = createContext<Player | null>(null);
+
+export function usePlayer() {
+  const player = useContext(PlayerContext);
+  if (!player) throw new Error("usePlayer must be used inside PlayerProvider");
+  return player;
+}
+
+function makeAudio(src?: string) {
+  const audio = new Audio();
+  audio.preload = "auto";
+  // Lets the level meter read files from Supabase Storage later (it sends CORS headers).
+  audio.crossOrigin = "anonymous";
+  if (src) audio.src = src;
+  return audio;
+}
+
+/**
+ * Two sources: the site music, which loops from the moment the visitor clicks in and
+ * never shows in the player, and the beats from the list, which do. Playing a beat
+ * pauses the music, and turning the music back on pauses the beat.
+ */
+export function PlayerProvider({ beats, music, children }: { beats: Beat[]; music: string; children: ReactNode }) {
+  const beatRef = useRef<HTMLAudioElement | null>(null);
+  const musicRef = useRef<HTMLAudioElement | null>(null);
+  const graph = useRef<{ context: AudioContext; analyser: AnalyserNode; bins: Uint8Array<ArrayBuffer>; wired: WeakSet<HTMLAudioElement> } | null>(null);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+  const latest = useRef({ beats, currentId });
+  latest.current = { beats, currentId };
+
+  // Browsers only allow audio graphs after a click, so it's built on the first play.
+  const wire = useCallback((element: HTMLAudioElement) => {
+    try {
+      if (!graph.current) {
+        const context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.6;
+        analyser.connect(context.destination);
+        graph.current = { context, analyser, bins: new Uint8Array(analyser.frequencyBinCount), wired: new WeakSet() };
+      }
+      const current = graph.current;
+      if (current.context.state === "suspended") void current.context.resume();
+      if (!current.wired.has(element)) {
+        current.context.createMediaElementSource(element).connect(current.analyser);
+        current.wired.add(element);
+      }
+    } catch {
+      // No meter, but the sound still plays straight from the element.
+    }
+  }, []);
+
+  const start = useCallback((beat: Beat) => {
+    const audio = beatRef.current;
+    if (!audio) return;
+    wire(audio);
+    if (!audio.src.endsWith(beat.audioUrl)) audio.src = beat.audioUrl;
+    audio.currentTime = 0;
+    setCurrentId(beat.id);
+    void audio.play().catch(() => setPlaying(false));
+  }, [wire]);
+
+  useEffect(() => {
+    const beat = makeAudio();
+    const loop = makeAudio(music);
+    loop.loop = true;
+    beatRef.current = beat;
+    musicRef.current = loop;
+    const onBeatPlay = () => { setPlaying(true); loop.pause(); };
+    const onBeatPause = () => setPlaying(false);
+    const onBeatEnded = () => {
+      const { beats: list, currentId: id } = latest.current;
+      if (list.length < 2) return;
+      const index = list.findIndex(item => item.id === id);
+      start(list[(index + 1) % list.length]);
+    };
+    const onMusicPlay = () => { setMusicOn(true); beat.pause(); };
+    const onMusicPause = () => setMusicOn(false);
+    beat.addEventListener("play", onBeatPlay);
+    beat.addEventListener("pause", onBeatPause);
+    beat.addEventListener("ended", onBeatEnded);
+    loop.addEventListener("play", onMusicPlay);
+    loop.addEventListener("pause", onMusicPause);
+    return () => {
+      beat.pause();
+      loop.pause();
+      beat.removeEventListener("play", onBeatPlay);
+      beat.removeEventListener("pause", onBeatPause);
+      beat.removeEventListener("ended", onBeatEnded);
+      loop.removeEventListener("play", onMusicPlay);
+      loop.removeEventListener("pause", onMusicPause);
+      void graph.current?.context.close();
+      graph.current = null;
+    };
+  }, [music, start]);
+
+  const startMusic = useCallback(() => {
+    const loop = musicRef.current;
+    if (!loop) return;
+    wire(loop);
+    void loop.play().catch(() => setMusicOn(false));
+  }, [wire]);
+
+  const toggleMusic = useCallback(() => {
+    const loop = musicRef.current;
+    if (!loop) return;
+    if (loop.paused) startMusic();
+    else loop.pause();
+  }, [startMusic]);
+
+  const play = useCallback((beat: Beat) => {
+    const audio = beatRef.current;
+    if (!audio) return;
+    if (latest.current.currentId === beat.id) {
+      wire(audio);
+      if (audio.paused) void audio.play().catch(() => setPlaying(false));
+      else audio.pause();
+      return;
+    }
+    start(beat);
+  }, [start, wire]);
+
+  const toggle = useCallback(() => {
+    const { beats: list, currentId: id } = latest.current;
+    const beat = list.find(item => item.id === id);
+    if (beat) play(beat);
+  }, [play]);
+
+  const step = useCallback((by: number) => {
+    const { beats: list, currentId: id } = latest.current;
+    if (!list.length) return;
+    const index = list.findIndex(beat => beat.id === id);
+    const audio = beatRef.current;
+    // Going back partway through a beat restarts it first.
+    if (by < 0 && audio && audio.currentTime > 3 && index >= 0) {
+      audio.currentTime = 0;
+      return;
+    }
+    start(list[(Math.max(index, 0) + by + list.length) % list.length]);
+  }, [start]);
+
+  const seek = useCallback((fraction: number) => {
+    const audio = beatRef.current;
+    if (!audio || !Number.isFinite(audio.duration)) return;
+    audio.currentTime = Math.min(Math.max(fraction, 0), 1) * audio.duration;
+  }, []);
+
+  const readLevel = useCallback(() => {
+    const current = graph.current;
+    const quiet = (beatRef.current?.paused ?? true) && (musicRef.current?.paused ?? true);
+    if (!current || quiet) return 0;
+    current.analyser.getByteFrequencyData(current.bins);
+    // Roughly 40–200 Hz: the kick and the 808.
+    let sum = 0;
+    for (let i = 1; i < 6; i++) sum += current.bins[i];
+    return Math.max(0, (sum / 5 / 255 - 0.35) / 0.65);
+  }, []);
+
+  const value = useMemo<Player>(() => ({
+    beats,
+    current: beats.find(beat => beat.id === currentId) ?? null,
+    playing,
+    musicOn,
+    startMusic,
+    toggleMusic,
+    play,
+    toggle,
+    next: () => step(1),
+    previous: () => step(-1),
+    seek,
+    audio: () => beatRef.current,
+    readLevel,
+  }), [beats, currentId, playing, musicOn, startMusic, toggleMusic, play, toggle, step, seek, readLevel]);
+
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+}
+
+export function formatTime(seconds?: number) {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "–:––";
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
