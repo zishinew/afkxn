@@ -102,9 +102,6 @@ const titleFrom = (name: string) => name.replace(/\.[^.]+$/, "").replace(/[_]+/g
 const tabs = { beats: "beats", site: "site", stars: "stars", password: "password" } as const;
 type Tab = keyof typeof tabs;
 
-// No music plays in admin, so the sky moves without it.
-const silence = () => 0;
-
 export function Admin({ name }: { name: string }) {
   const [state, setState] = useState<"loading" | "signed-out" | "signed-in">("loading");
   const [problem, setProblem] = useState<string | null>(null);
@@ -173,7 +170,7 @@ export function Admin({ name }: { name: string }) {
 
   return <div className="admin">
     <SketchFilters />
-    <LiquidSky entered ripple={ripple} readLevel={silence} />
+    <LiquidSky entered ripple={ripple} />
     <header className="admin-top">
       <a href="/" className="admin-brand">
         <span className="visually-hidden">{name} admin, back to the site</span>

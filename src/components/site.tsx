@@ -40,7 +40,7 @@ function Stage({ content }: { content: SiteContent }) {
   const beatsPanel = useRef<HTMLElement>(null);
   // Visitors' stars: writing one closes the beats panel, and placing or clicking one ripples the sky.
   const garden = useStarGarden({ onOpen: () => closeBeats(), onPlant: point => setRipple(point), onPoke: point => setRipple(point) });
-  useVisualizer(stage, player.readSpectrum, entered && player.playing && Boolean(player.current));
+  useVisualizer(stage, player.readBands, entered && player.playing && Boolean(player.current));
 
   // The avatar glides from the middle of the entry screen into its spot above the name,
   // and keeps to that spot as the window changes size.
@@ -180,7 +180,7 @@ function Stage({ content }: { content: SiteContent }) {
   }
 
   return <div className="site" data-beats-open={beatsOpen ? "" : undefined}>
-    <LiquidSky entered={entered} ripple={ripple} readLevel={player.readLevel} />
+    <LiquidSky entered={entered} ripple={ripple} readBands={player.readBands} />
 
     <main ref={stage} className="stage" data-entered={entered ? "" : undefined} inert={!entered} onClick={rippleSky}>
       <div className="topbar">

@@ -24,12 +24,17 @@ type Player = {
   /** The low end of whatever is playing right now, 0 to 1. Cheap enough to call every frame. */
   readLevel: () => number;
   /**
-   * The spectrum of the beat that's playing, in decibels, low to high (about 94 Hz a step),
-   * or null when no beat is playing. Sharper than readLevel's and never capped, so hits
-   * stand out. Shared and overwritten on every call, so read it straight away.
+   * How hard each part of whatever is playing is hitting right now, 0 to 1, in five bands:
+   * kick and 808, bass, mids, upper mids, highs (all zero when nothing plays). Each band is
+   * measured against its own recent quiet and loud, so a quiet mix still moves and a loud
+   * one doesn't sit at the top. Pass the animation frame's timestamp: everything drawing
+   * in the same frame gets the same reading. Overwritten every frame, so read it straight away.
    */
-  readSpectrum: () => Float32Array | null;
+  readBands: (now: number) => Float32Array;
 };
+
+// Spectrum steps (about 94 Hz each) for each band of readBands.
+const BANDS: [number, number][] = [[1, 2], [3, 6], [7, 18], [19, 48], [49, 120]];
 
 const PlayerContext = createContext<Player | null>(null);
 
@@ -71,7 +76,7 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
         const analyser = context.createAnalyser();
         analyser.fftSize = 512;
         analyser.smoothingTimeConstant = 0.6;
-        // A second, quicker meter for the visualizer (src/lib/use-visualizer.ts). Sound passes through both unchanged.
+        // A second, quicker meter for readBands. Sound passes through both unchanged.
         const spectrum = context.createAnalyser();
         spectrum.fftSize = 512;
         spectrum.smoothingTimeConstant = 0.3;
@@ -196,12 +201,33 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
     return Math.max(0, (sum / 5 / 255 - 0.35) / 0.65);
   }, []);
 
-  const readSpectrum = useCallback(() => {
+  const meter = useRef({ at: -1, levels: new Float32Array(BANDS.length), floor: BANDS.map(() => 255), peak: BANDS.map(() => 0) });
+  const readBands = useCallback((now: number) => {
+    const state = meter.current;
+    if (now === state.at) return state.levels;
+    const dt = state.at < 0 ? 1 / 60 : Math.min(Math.max((now - state.at) / 1000, 0), 0.1);
+    state.at = now;
     const current = graph.current;
-    const beat = beatRef.current;
-    if (!current || !beat || beat.paused) return null;
-    current.spectrum.getFloatFrequencyData(current.spectrumBins);
-    return current.spectrumBins;
+    const quiet = (beatRef.current?.paused ?? true) && (musicRef.current?.paused ?? true);
+    if (!current || quiet) {
+      state.levels.fill(0);
+      return state.levels;
+    }
+    const bins = current.spectrumBins;
+    current.spectrum.getFloatFrequencyData(bins);
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt);
+    // A held 808 settles between hits instead of holding the level up. Tuned against afkxn's beats.
+    BANDS.forEach(([from, to], b) => {
+      let sum = 0;
+      for (let i = from; i <= to; i++) sum += Math.max(bins[i], -100);
+      // Decibels (-100 to 0) on a 0 to 255 scale.
+      const value = (sum / (to - from + 1) + 100) * 2.55;
+      state.peak[b] = value > state.peak[b] ? value : state.peak[b] + (value - state.peak[b]) * ease(0.5);
+      state.floor[b] += (value - state.floor[b]) * ease(value < state.floor[b] ? 8 : 2.5);
+      const level = (value - state.floor[b]) / Math.max(state.peak[b] - state.floor[b], 20);
+      state.levels[b] = Math.min(Math.max(level, 0), 1) ** 1.4;
+    });
+    return state.levels;
   }, []);
 
   const value = useMemo<Player>(() => ({
@@ -218,8 +244,8 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
     seek,
     audio: () => beatRef.current,
     readLevel,
-    readSpectrum,
-  }), [beats, currentId, playing, musicOn, startMusic, toggleMusic, play, toggle, step, seek, readLevel, readSpectrum]);
+    readBands,
+  }), [beats, currentId, playing, musicOn, startMusic, toggleMusic, play, toggle, step, seek, readLevel, readBands]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
