@@ -1,0 +1,5 @@
+# Not needed to build the site, so not uploaded on deploy.
+.env*.local
+.claude
+graphify-out
+supabase

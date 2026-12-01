@@ -1,4 +1,8 @@
 {
-  "4": "react",
-  "6": "avatar.tsx"
+  "2": "site.tsx",
+  "4": "admin.tsx",
+  "5": "stars.tsx",
+  "6": "lib/beats.ts",
+  "7": "lib/beats.ts",
+  "11": "admin-auth.ts"
 }

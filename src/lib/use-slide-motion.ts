@@ -55,7 +55,6 @@ export function useSlideMotion(trigger: unknown, parts: () => { lean: Lean[]; st
   latest.current = parts;
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // Starts from where things are now, so a resize since the last run doesn't count as movement.
     const positions = new Map<Element, number>();
     const started = performance.now();

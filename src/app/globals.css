@@ -84,7 +84,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .stage[data-entered] .playbar { animation: rise 500ms var(--ease-settle) both; }
 @keyframes name-in { from { opacity: 0; translate: 0 16px; letter-spacing: 0.01em; } }
 
-.topbar { grid-area: top; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.topbar { grid-area: top; position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+/* The hero and top bar let clicks through their empty space, so the stars behind them can be reached and the sky placed on. */
+:is(.topbar, .hero) { pointer-events: none; }
+:is(.topbar, .hero) > * { pointer-events: auto; }
 
 /* Plain icons, like yearofziova's header: no chrome, they just lift a little on hover. */
 .icon-button {
@@ -125,6 +128,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
   align-items: center;
   justify-content: center;
   text-align: center;
+  position: relative;
+  z-index: 1;
   transition: translate var(--slide-out) var(--ease-slide), opacity 400ms ease;
 }
 .site[data-beats-open] .hero { translate: var(--beats-shift) 0; transition-duration: var(--slide-in), 400ms; }
@@ -198,9 +203,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .hero-bio p + p { margin-top: 0.6em; }
 .hero-links { display: flex; justify-content: center; gap: 6px; margin-top: clamp(8px, 1.8vh, 18px); }
 .hero-link { position: relative; display: inline-grid; }
-/* Slides out beside the email icon when the address is copied, then fades. */
+/* Slides out beside the email or Discord icon when something is copied, then fades. */
 .copied-note {
   position: absolute;
+  z-index: 1;
   top: 50%;
   left: calc(100% + 2px);
   padding: 4px 9px;
@@ -307,7 +313,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   background: var(--glass);
   box-shadow: var(--soft-shadow);
   backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 .beats-head { display: flex; align-items: baseline; gap: 10px; padding: 0 8px 14px; border-bottom: 1px solid var(--line); }
 .beats-head h2 { margin: 0; font-size: clamp(26px, 3vw, 32px); font-weight: 650; line-height: 1; letter-spacing: -0.03em; }
@@ -403,7 +408,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   background: var(--glass);
   box-shadow: var(--soft-shadow);
   backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 .playbar-button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 0.3rem; color: var(--ink); transition: background-color 160ms ease; }
 .playbar-button:hover { background: var(--wash); }
@@ -561,6 +565,249 @@ a, button { -webkit-tap-highlight-color: transparent; }
 }
 
 .playbar { position: relative; z-index: 26; }
+
+/* ── Visitors' stars ─────────────────────────────────── */
+/*
+ * Drawn like the rest of the page: flat colour, an ink outline with the name's hand-drawn
+ * wobble, hatching underneath and the same white glow as the stars in the sky.
+ */
+.star-art { display: block; width: 100%; height: 100%; overflow: visible; }
+.star-art-close { overflow: hidden; border-radius: 50%; }
+.star-art-close :is(.star-hatch, .star-glint) { display: none; }
+.star-outline { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+.star-hatch { opacity: 0.3; }
+.star-glint { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; opacity: 0.95; }
+.star-face { fill: var(--ink); stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.star-face path { fill: none; }
+.star-face .star-blush { fill: #ff6f9f; stroke: none; opacity: 0.42; }
+
+/*
+ * In the sky they're drawn as designed (colour, outline, face, shine) but pushed back
+ * into the sky like the clouds: a little hazy and see-through, outlines and faces
+ * softened, and a white glow like the stars in the background. Nearer ones are bigger,
+ * clearer and drift more with the pointer. Pointing at one brings it forward and shows
+ * its note; clicking it makes it spin and sparkle.
+ */
+.star-field { position: fixed; inset: 0; z-index: 0; pointer-events: none; --star-size: clamp(30px, 1vw + 20px, 40px); }
+.star {
+  --scale: calc(0.72 + var(--depth, 0.5) * 0.38);
+  position: absolute;
+  width: calc(var(--star-size) * var(--scale) + 12px);
+  height: calc(var(--star-size) * var(--scale) + 12px);
+  padding: 6px;
+  translate: calc(-50% - var(--px, 0) * var(--depth, 0.5) * 9px) calc(-50% - var(--py, 0) * var(--depth, 0.5) * 6px);
+  pointer-events: auto;
+  border-radius: 50%;
+}
+/* Fade in together with the rest of the page: same moment, length and easing. */
+.stage[data-entered] .star { animation: star-in 700ms var(--ease-settle) both; }
+.stage[data-entered] .star[data-fresh] { animation: star-plant 650ms var(--ease-spring) both; }
+@keyframes star-in { from { opacity: 0; } }
+@keyframes star-plant { 0% { scale: 0.1; rotate: -40deg; } 60% { scale: 1.25; } 100% { scale: 1; rotate: 0deg; } }
+.star-float { display: block; width: 100%; height: 100%; rotate: var(--turn, 0deg); animation: star-bob var(--bob, 6s) ease-in-out var(--bob-delay, 0s) infinite alternate; }
+@keyframes star-bob { from { translate: 0 -3px; rotate: calc(var(--turn, 0deg) - 4deg); } to { translate: 0 3px; rotate: calc(var(--turn, 0deg) + 4deg); } }
+/* Only the one being written gets the name's hand-drawn wobble: on dozens of stars at once it costs too many frames. */
+.star-ghost .star-art { filter: drop-shadow(0 0 1.5px rgb(255 255 255 / 0.9)) drop-shadow(0 0 9px rgb(255 255 255 / 0.65)); }
+.star-preview .star-art { filter: url(#boil-soft) drop-shadow(0 0 1.5px rgb(255 255 255 / 0.9)) drop-shadow(0 0 9px rgb(255 255 255 / 0.65)); }
+
+/*
+ * At rest, part of the sky. The twinkle never stops: it dims by `--glimmer`, scaled by
+ * `--asleep`, which fades to 0 when a star comes forward and back to 1 after. Stopping and
+ * restarting the twinkle instead would jump it to a random point in its flicker.
+ */
+@property --asleep { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --glimmer { syntax: "<number>"; inherits: false; initial-value: 0; }
+.star { --asleep: 1; transition: --asleep 420ms ease; }
+.star .star-float { opacity: calc(0.6 + var(--depth, 0.5) * 0.28); transition: opacity 400ms ease; }
+.star .star-art {
+  opacity: calc(1 - var(--glimmer) * var(--asleep));
+  /* The same list of filters awake and asleep, so the glow can ease between them. */
+  filter: saturate(0.82) brightness(1.05) drop-shadow(0 0 1px rgb(255 255 255 / 0.9)) drop-shadow(0 0 7px rgb(255 255 255 / 0.8));
+  transition: scale 420ms var(--ease-spring), filter 360ms ease;
+  animation: twinkle var(--twinkle, 4s) ease-in-out var(--bob-delay, 0s) infinite;
+}
+@keyframes twinkle { 50% { --glimmer: 0.26; } }
+.star .star-outline { stroke-opacity: 0.42; transition: stroke-opacity 380ms ease; }
+.star .star-face { opacity: 0.55; transition: opacity 380ms ease; }
+.star .star-glint { opacity: 0.7; transition: opacity 380ms ease; }
+.star .star-hatch { opacity: 0.12; transition: opacity 380ms ease; }
+/* Stars that end up behind the text (on a screen shaped differently from the one they were placed on) all but disappear, so it stays readable. */
+.star[data-behind] .star-float { opacity: 0.16; }
+
+/* Pointed at, focused, just placed or just clicked: forward and fully drawn. */
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) { --asleep: 0; }
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) .star-float { opacity: 1; }
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) .star-art {
+  scale: 1.3;
+  filter: saturate(1) brightness(1) drop-shadow(0 0 1.5px rgb(255 255 255 / 0.95)) drop-shadow(0 0 10px rgb(255 255 255 / 0.85));
+}
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) .star-outline { stroke-opacity: 1; }
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) .star-face { opacity: 1; }
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) .star-glint { opacity: 0.95; }
+.star:is(:focus-visible, [data-open], [data-fresh], [data-poked]) .star-hatch { opacity: 0.3; }
+.star:focus-visible { outline: none; }
+
+/* Clicked: a springy spin, two rings in its colour and a puff of sparkles. */
+.star[data-poked] .star-art { animation: star-poke 760ms var(--ease-spring); }
+@keyframes star-poke {
+  0% { scale: 1.3; rotate: 0deg; }
+  22% { scale: 0.82; rotate: -20deg; }
+  62% { scale: 1.62; rotate: 375deg; }
+  100% { scale: 1.3; rotate: 360deg; }
+}
+.star-sparks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.star-ring {
+  position: absolute;
+  left: calc(var(--star-size) * -0.6);
+  top: calc(var(--star-size) * -0.6);
+  width: calc(var(--star-size) * 1.2);
+  height: calc(var(--star-size) * 1.2);
+  border: 2.5px solid var(--ring, #fff);
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgb(255 255 255 / 0.9), inset 0 0 6px rgb(255 255 255 / 0.7);
+  animation: star-ring 800ms var(--ease-settle) forwards;
+}
+.star-ring-late { border-color: #fff; animation-delay: 110ms; animation-duration: 900ms; opacity: 0; }
+@keyframes star-ring { 0% { scale: 0.3; opacity: 1; } 100% { scale: 2.6; opacity: 0; } }
+
+/* The button in the top bar. */
+.star-trigger { min-height: 2.6rem; padding: 0.4rem 0.95rem 0.4rem 0.7rem; gap: 0.45rem; font-size: 0.9rem; }
+.star-trigger-art { width: 21px; height: 21px; flex: none; transition: rotate 500ms var(--ease-spring); }
+@media (hover: hover) and (pointer: fine) { .star-trigger:hover .star-trigger-art { rotate: 20deg; } }
+.star-trigger[aria-expanded="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+.star-trigger[aria-expanded="true"] .star-outline { stroke: #fff; }
+
+/* Writing a star. */
+@keyframes card-in { from { opacity: 0; scale: 0.92; } }
+.star-composer {
+  position: fixed;
+  z-index: 50;
+  top: calc(clamp(10px, 2vh, 20px) + 52px);
+  right: var(--beats-right);
+  width: min(330px, calc(100vw - 24px));
+  max-height: calc(100dvh - clamp(10px, 2vh, 20px) - 64px);
+  overflow-y: auto;
+  padding: 16px 16px 16px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.6);
+  box-shadow: var(--soft-shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  transform-origin: calc(100% - 70px) 0;
+  animation: card-in 420ms var(--ease-spring) both;
+}
+.star-composer:focus { outline: none; }
+.star-composer-head { display: flex; align-items: center; padding-left: 4px; }
+.star-composer-head h2 { margin: 0; font-size: 1.35rem; font-weight: 650; letter-spacing: -0.03em; }
+.star-preview { display: grid; place-items: center; height: 104px; margin: 2px 0 6px; }
+.star-preview .star-float { width: 76px; height: 76px; --bob: 2.6s; }
+.star-form { display: grid; gap: 10px; }
+.star-row { display: grid; grid-template-columns: 3.4rem 1fr; align-items: center; }
+.star-row-label { font-size: 0.85rem; color: var(--muted); padding-left: 4px; }
+.star-options { display: flex; gap: 4px; }
+.star-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 5px;
+  border-radius: 0.4rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+.star-option:has(:checked) { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.star-option:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .star-option:hover:not(:has(:checked)) { background: rgb(255 255 255 / 0.55); } }
+.star-swatch::after { content: ""; width: 22px; height: 22px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.star-input-wrap { position: relative; display: block; }
+.star-input {
+  display: block;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 0.75);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  transition: box-shadow 160ms ease, background-color 160ms ease;
+}
+.star-input::placeholder { color: var(--muted); opacity: 1; }
+.star-input:focus { outline: none; background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.star-message { resize: none; min-height: 5.2rem; padding-bottom: 1.5rem; line-height: 1.4; }
+.star-count { position: absolute; right: 0.7rem; bottom: 0.45rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.star-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.star-error { margin: 0; padding: 0 4px; font-size: 0.85rem; color: #c2185b; }
+.star-submit { width: 100%; background: var(--ink); color: #fff; }
+.star-submit:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+/* Placing it. */
+html[data-placing] :is(.stage, .topbar, .hero, .sky, .sky-canvas) { cursor: none; }
+.star-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 55;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease, scale 260ms var(--ease-spring);
+}
+.star-ghost[data-show] { opacity: 1; }
+.star-ghost[data-show][data-blocked] { opacity: 0.35; scale: 0.8; }
+.star-hint {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: clamp(18px, 4vh, 36px);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 5px 5px 5px 14px;
+  border-radius: 0.55rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.9rem;
+  box-shadow: var(--soft-shadow);
+  animation: rise 420ms var(--ease-settle) both;
+}
+.star-hint-text { flex: 1 1 auto; margin-right: 6px; }
+.star-hint-button { flex: none; min-height: 34px; padding: 0 0.75rem; border-radius: 0.4rem; background: rgb(255 255 255 / 0.12); color: #fff; font-weight: 600; transition: background-color 160ms ease; }
+@media (hover: hover) and (pointer: fine) { .star-hint-button:hover { background: rgb(255 255 255 / 0.24); } }
+.star-hint-nudge { animation: nudge 380ms ease; }
+@keyframes nudge { 0%, 100% { translate: -50% 0; } 25% { translate: calc(-50% - 7px) 0; } 50% { translate: calc(-50% + 6px) 0; } 75% { translate: calc(-50% - 3px) 0; } }
+
+/* Reading one. */
+.star-note {
+  position: fixed;
+  z-index: 50;
+  left: var(--note-x);
+  width: min(270px, calc(100vw - 24px));
+  padding: 10px 10px 14px 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.72);
+  box-shadow: var(--soft-shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  animation: card-in 380ms var(--ease-spring) both;
+}
+.star-note:not([data-pinned]) { pointer-events: none; animation-duration: 260ms; }
+.star-note[data-side="below"] { top: var(--note-y); transform-origin: var(--note-origin) 0; }
+.star-note[data-side="above"] { bottom: var(--note-y); transform-origin: var(--note-origin) 100%; }
+.star-note-head { display: flex; align-items: center; gap: 10px; }
+.star-note-art { width: 30px; height: 30px; flex: none; }
+.star-note-who { display: grid; min-width: 0; flex: 1; }
+.star-note-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.star-note-time { font-size: 0.8rem; color: var(--muted); }
+.star-note-message { margin: 8px 2px 0; font-size: 0.95rem; line-height: 1.45; overflow-wrap: anywhere; }
+@media (max-width: 719px) {
+  .star-trigger { min-height: 2.4rem; padding-inline: 0.6rem 0.8rem; }
+}
 .sheet-backdrop { display: none; }
 @media (max-width: 860px) {
   :root { --intro-y: 38dvh; }
@@ -588,6 +835,121 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .beat-row { grid-template-columns: auto minmax(0, 1fr) 2.4rem 2.6rem; gap: 10px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+/* ---------- Admin (/admin): sign in, upload and manage beats ---------- */
+.admin { height: 100dvh; overflow-y: auto; background: radial-gradient(120% 80% at 50% 0%, #eef8fc 0%, #cfe6ef 55%, #bcdbe8 100%); }
+.admin-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 760px; margin: 0 auto; padding: 22px 20px 6px; }
+.admin-brand { color: var(--ink); font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
+.admin-brand span { margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 0.75rem; font-weight: 650; letter-spacing: 0; vertical-align: 3px; }
+.admin-top-links { display: flex; gap: 6px; }
+.admin-top-links :is(a, button) { padding: 8px 13px; border: 0; border-radius: 999px; background: var(--glass); color: var(--ink); font: inherit; font-size: 0.9rem; text-decoration: none; }
+.admin-top-links :is(a, button):hover { background: #fff; }
+.admin-main { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; padding: 12px 20px 64px; }
+.admin-card { display: grid; gap: 14px; padding: 22px; border-radius: 20px; background: rgb(255 255 255 / 0.72); box-shadow: var(--soft-shadow); backdrop-filter: blur(18px) saturate(1.2); }
+.admin-card :is(h1, h2) { margin: 0; font-size: 1.15rem; font-weight: 750; letter-spacing: -0.01em; }
+.admin-count { margin-left: 4px; color: var(--muted); font-weight: 600; }
+.admin-sign-in { width: 100%; max-width: 380px; box-sizing: border-box; margin: 8vh auto 0; }
+.admin-quiet { margin: 0; color: var(--muted); }
+.admin-error { margin: 0; color: #c2185b; font-size: 0.92rem; font-weight: 600; }
+.admin-done { margin: 0; color: #1d7a4c; font-weight: 600; }
+.admin-done:empty { display: none; }
+.admin-field { display: grid; gap: 6px; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.admin-field em { font-style: normal; font-weight: 500; opacity: 0.8; }
+:is(.admin-field, .admin-link-row) :is(input, textarea, select) { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+:is(.admin-field, .admin-link-row) :is(input, textarea, select):focus { outline: none; border-color: var(--ink); }
+.admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-wide { grid-column: 1 / -1; }
+.admin-button { justify-self: start; padding: 12px 20px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: inherit; font-weight: 650; }
+.admin-button:disabled { opacity: 0.45; cursor: default; }
+.admin-link { padding: 4px 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.85rem; text-decoration: underline; }
+.admin-drop { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px; border: 2px dashed rgb(14 29 74 / 0.25); border-radius: 16px; background: rgb(255 255 255 / 0.5); transition: border-color 0.2s, background 0.2s; }
+.admin-drop[data-dragging] { border-color: var(--ink); background: #fff; }
+.admin-drop[data-filled] { border-style: solid; border-color: var(--line); }
+.admin-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.admin-drop-audio { position: relative; display: grid; align-content: center; gap: 4px; min-height: 96px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.admin-drop-audio strong { font-size: 1rem; overflow-wrap: anywhere; }
+.admin-drop-audio span { color: var(--muted); font-size: 0.85rem; }
+:is(.admin-drop-audio, .admin-cover-pick):focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.admin-drop-cover { display: grid; justify-items: center; align-content: start; gap: 4px; }
+.admin-cover-pick { position: relative; display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 12px; background: var(--wash); color: var(--muted); font-size: 0.8rem; line-height: 1.3; text-align: center; cursor: pointer; }
+.admin-cover-pick img { width: 100%; height: 100%; object-fit: cover; }
+.admin-progress { display: grid; gap: 6px; color: var(--muted); font-size: 0.85rem; }
+.admin-progress progress { width: 100%; height: 8px; overflow: hidden; border: 0; border-radius: 999px; background: var(--wash); appearance: none; }
+.admin-progress progress::-webkit-progress-bar { background: var(--wash); }
+.admin-progress progress::-webkit-progress-value { border-radius: 999px; background: var(--ink); }
+.admin-progress progress::-moz-progress-bar { background: var(--ink); }
+.admin-beats { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.admin-beat { display: grid; gap: 10px; padding: 8px; border-radius: 14px; }
+.admin-beat:hover { background: rgb(255 255 255 / 0.6); }
+.admin-beat[data-hidden] .admin-beat-row > :not(.admin-beat-actions) { opacity: 0.45; }
+.admin-beat-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.admin-play { position: relative; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: linear-gradient(135deg, #bfe3f5, #c9c2e8); color: var(--ink); }
+.admin-play img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.admin-play span { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgb(255 255 255 / 0.85); }
+.admin-play svg { width: 16px; height: 16px; }
+.admin-beat-text { display: grid; gap: 2px; min-width: 0; }
+.admin-beat-text :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-beat-text span { color: var(--muted); font-size: 0.85rem; }
+.admin-beat-actions { display: flex; gap: 4px; }
+.admin-beat-actions button { padding: 7px 11px; border: 0; border-radius: 999px; background: var(--wash); color: var(--ink); font: inherit; font-size: 0.85rem; white-space: nowrap; }
+.admin-beat-actions button:hover { background: rgb(14 29 74 / 0.12); }
+.admin-beat-actions button[data-danger] { background: #c2185b; color: #fff; }
+.admin-beat-actions button:disabled { opacity: 0.5; cursor: default; }
+.admin-edit { padding: 4px 4px 6px 64px; }
+.admin-edit-actions { display: flex; align-items: center; gap: 10px; }
+.admin-tabs { display: flex; gap: 4px; justify-self: start; padding: 4px; border-radius: 999px; background: rgb(255 255 255 / 0.5); }
+.admin-tabs button { padding: 8px 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 0.92rem; font-weight: 650; }
+.admin-tabs button:hover { color: var(--ink); }
+.admin-tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.admin-panel { display: grid; gap: 16px; }
+.admin-panel[hidden] { display: none; }
+.admin-card-head { display: grid; gap: 4px; }
+.admin-card-head .admin-quiet { font-size: 0.92rem; }
+.admin-field textarea { min-height: 0; line-height: 1.5; resize: vertical; }
+.admin-field select, .admin-link-row select { appearance: none; padding-right: 34px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230e1d4a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 14px; }
+.admin-light-button { position: relative; justify-self: start; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--wash); color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 650; cursor: pointer; }
+.admin-light-button:hover { background: rgb(14 29 74 / 0.12); }
+.admin-light-button:is(:disabled, [data-disabled]) { opacity: 0.5; cursor: default; }
+.admin-light-button:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.admin-light-button input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.admin-music-now { padding: 8px; border-radius: 14px; background: rgb(255 255 255 / 0.6); }
+.admin-music-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.admin-music-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 0.85rem; }
+.admin-links { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.admin-link-row { display: grid; grid-template-columns: 26px 9.5rem minmax(0, 1fr) auto; grid-template-areas: "icon kind value actions" ". . note note"; align-items: center; gap: 4px 8px; }
+.admin-link-row select { grid-area: kind; }
+.admin-link-row input { grid-area: value; }
+.admin-link-icon { grid-area: icon; display: grid; place-items: center; color: var(--ink); }
+.admin-link-icon svg { width: 22px; height: 22px; }
+.admin-link-note { grid-area: note; color: var(--muted); font-size: 0.8rem; }
+.admin-mini { grid-area: actions; display: flex; gap: 2px; }
+.admin-mini button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--wash); color: var(--ink); font: inherit; font-size: 1rem; }
+.admin-mini button:hover { background: rgb(14 29 74 / 0.12); }
+.admin-mini button:disabled { opacity: 0.35; cursor: default; }
+.admin-save-bar { position: sticky; bottom: 14px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px; border-radius: 28px; background: rgb(255 255 255 / 0.86); box-shadow: var(--soft-shadow); backdrop-filter: blur(18px) saturate(1.2); }
+.admin-save-bar p { margin: 0; }
+/* Only floats over the form while there's something to save. */
+.admin-save-bar:not([data-dirty]) { position: static; padding: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.admin-save-bar p:empty { display: none; }
+.admin-start-over { justify-self: center; }
+.admin-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.admin-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.admin-small { font-size: 0.82rem; }
+.admin-small code { font-size: 0.95em; }
+.admin-star-art { display: grid; place-items: center; width: 52px; height: 52px; }
+.admin-star-art svg { width: 42px; height: 42px; }
+.admin-star .admin-beat-text strong { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.admin-tabs { max-width: 100%; overflow-x: auto; }
+@media (max-width: 560px) {
+  .admin-drop { grid-template-columns: 1fr; }
+  .admin-drop-cover { grid-auto-flow: column; justify-content: start; align-items: end; }
+  .admin-beat-row { grid-template-columns: 44px minmax(0, 1fr); }
+  .admin-play { width: 44px; height: 44px; }
+  .admin-star-art { width: 44px; height: 44px; }
+  .admin-star-art svg { width: 36px; height: 36px; }
+  .admin-tabs button { padding: 8px 13px; }
+  .admin-beat-actions { grid-column: 1 / -1; padding-left: 56px; }
+  .admin-edit { padding-left: 4px; }
+  .admin-music-pick { grid-template-columns: 1fr; }
+  .admin-music-pick .admin-button { justify-self: start; }
+  .admin-link-row { grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: "icon kind actions" "value value value" "note note note"; }
 }

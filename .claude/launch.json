@@ -1,7 +1,43 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "alexissite", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3100"], "port": 3100 },
-    { "name": "alexissite-prod", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "--", "-p", "3200"], "port": 3200 }
+    {
+      "name": "alexissite",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "alexissite-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3200"
+      ],
+      "port": 3200
+    },
+    {
+      "name": "alexissite-local-stars",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "npm",
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3300"
+      ],
+      "port": 3300
+    }
   ]
 }

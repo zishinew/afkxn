@@ -5,3 +5,12 @@ out
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# Stars saved locally when Supabase isn't set up
+.data
+
+# Supabase CLI working files
+supabase/.temp
+.vercel
+.env*
+!.env.example

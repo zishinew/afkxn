@@ -1,10 +1,7 @@
 {
   "0": "Docs & Design Concepts",
   "1": "Package Dependencies",
-  "2": "Icons, Shader & Player Bar",
   "3": "TypeScript Config",
-  "5": "Next Config & Layout",
-  "7": "Avatar Component",
   "8": "Avatar Artwork",
   "9": "PostCSS Config"
 }

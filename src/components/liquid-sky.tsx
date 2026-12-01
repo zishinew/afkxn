@@ -206,7 +206,6 @@ export function LiquidSky({ entered, ripple, readLevel }: {
     const uRes = u("uRes"), uTime = u("uTime"), uDpr = u("uDpr"), uMouse = u("uMouse");
     const uEnter = u("uEnter"), uRipple = u("uRipple"), uLevel = u("uLevel");
 
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     let dpr = 1;
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -247,7 +246,7 @@ export function LiquidSky({ entered, ripple, readLevel }: {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
       const { entered: isIn, ripple: hit, readLevel: read } = state.current;
-      time += dt * (still.matches ? 0.25 : 1) * (0.55 + enter * 0.45);
+      time += dt * (0.55 + enter * 0.45);
       enter += ((isIn ? 1 : 0) - enter) * Math.min(dt * 1.6, 1);
       const target = isIn ? read() : 0;
       level += (target - level) * Math.min(dt * (target > level ? 18 : 5), 1);
@@ -265,7 +264,7 @@ export function LiquidSky({ entered, ripple, readLevel }: {
       gl.uniform2f(uMouse, mouse.x, mouse.y);
       gl.uniform1f(uEnter, enter);
       gl.uniform3f(uRipple, rippleAt.x, rippleAt.y, rippleAt.t + 40);
-      gl.uniform1f(uLevel, still.matches ? level * 0.3 : level);
+      gl.uniform1f(uLevel, level);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (!element.dataset.ready) element.dataset.ready = "";
       frame = requestAnimationFrame(draw);

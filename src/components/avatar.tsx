@@ -7,7 +7,7 @@ type Bit = { angle: number; distance: number; spin: number; size: number };
 // A soft five-pointed star, like the glowing ones drifting in the background.
 const STAR = "M0 -10 C1.6 -5.2 2.4 -3.6 9.5 -3.1 C4 1 3.6 2.4 5.9 8.1 C1.3 5.2 -1.3 5.2 -5.9 8.1 C-3.6 2.4 -4 1 -9.5 -3.1 C-2.4 -3.6 -1.6 -5.2 0 -10 Z";
 
-function GlowStar() {
+export function GlowStar() {
   return <svg viewBox="-12 -12 24 24" aria-hidden="true"><path d={STAR} fill="#fff" /></svg>;
 }
 

@@ -72,9 +72,9 @@
     "semantic_hash": "2ec8330546434fc435d42e9477c078e6"
   },
   "src/components/site.tsx": {
-    "mtime": 1796003668.9945269,
-    "seen": 1796003704.697013,
-    "ast_hash": "7c228d59a3f7d60c27628e790ca9d042",
+    "mtime": 1796003750.036138,
+    "seen": 1796004041.401255,
+    "ast_hash": "1e814dc925614cadb2ab1838a27bc477",
     "semantic_hash": ""
   },
   "src/data/beats.ts": {

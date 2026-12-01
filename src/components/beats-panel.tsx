@@ -21,12 +21,12 @@ function Cover({ beat }: { beat: Beat }) {
   return <span className="beat-cover beat-cover-blank" style={{ "--tilt": `${120 + n * 120}deg`, "--spot": `${25 + n * 50}%` } as CSSProperties} aria-hidden="true" />;
 }
 
-export function BeatsPanel({ onClose }: { onClose?: () => void }) {
+export function BeatsPanel({ title = "beats", onClose }: { title?: string; onClose?: () => void }) {
   const player = usePlayer();
   const { beats } = player;
   return <section className="beats-panel" aria-labelledby="beats-title">
     <header className="beats-head">
-      <h2 id="beats-title">beats</h2>
+      <h2 id="beats-title">{title}</h2>
       {beats.length > 0 && <span className="beats-count">{beats.length} {beats.length === 1 ? "beat" : "beats"}</span>}
       {onClose && <button type="button" className="beats-close" onClick={onClose} aria-label="Close beats">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth={2} strokeLinecap="round" /></svg>

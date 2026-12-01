@@ -1,7 +1,7 @@
 # Graph Report - alexissite  (2026-11-29)
 
 ## Corpus Check
-- 21 files · ~7,934 words
+- 21 files · ~7,953 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .css 1)
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { Beat } from "@/data/beats";
-import { site } from "@/data/site";
+import { linkTarget, type SiteContent } from "@/data/site";
 import { BeatsPanel } from "@/components/beats-panel";
 import { ExternalIcon, LinkIcon, SketchFilters, SoundIcon } from "@/components/icons";
 import { LiquidSky } from "@/components/liquid-sky";
@@ -10,17 +10,19 @@ import { PlayerBar } from "@/components/player-bar";
 import { PlayerProvider, usePlayer } from "@/components/player";
 import { Avatar } from "@/components/avatar";
 import { SpeedLines } from "@/components/speed-lines";
+import { StarComposer, StarField, StarNote, StarPlacing, StarTrigger, useStarGarden } from "@/components/stars";
 import { Wordmark } from "@/components/wordmark";
 import { useSlideMotion } from "@/lib/use-slide-motion";
 
-export function Site({ beats }: { beats: Beat[] }) {
-  return <PlayerProvider beats={beats} music={site.music}>
+/** The page. Its text, links and entry music come from /admin (see src/lib/site-settings.ts). */
+export function Site({ beats, content, music }: { beats: Beat[]; content: SiteContent; music: string }) {
+  return <PlayerProvider beats={beats} music={music}>
     <SketchFilters />
-    <Stage />
+    <Stage content={content} />
   </PlayerProvider>;
 }
 
-function Stage() {
+function Stage({ content }: { content: SiteContent }) {
   const player = usePlayer();
   const [entered, setEntered] = useState(false);
   const [ripple, setRipple] = useState<{ x: number; y: number } | null>(null);
@@ -31,10 +33,12 @@ function Stage() {
   const dock = useRef<HTMLDivElement>(null);
   const beatsButton = useRef<HTMLButtonElement>(null);
   const elsewhere = useRef<HTMLAnchorElement>(null);
-  // Counts copies so each click restarts the "copied" note.
-  const [copied, setCopied] = useState(0);
+  // Which link just copied something; `count` restarts the "copied" note on every click.
+  const [copied, setCopied] = useState<{ label: string; text: string; count: number } | null>(null);
   const copiedTimer = useRef(0);
   const beatsPanel = useRef<HTMLElement>(null);
+  // Visitors' stars: writing one closes the beats panel, and placing or clicking one ripples the sky.
+  const garden = useStarGarden({ onOpen: () => closeBeats(), onPlant: point => setRipple(point), onPoke: point => setRipple(point) });
 
   // The avatar glides from the middle of the entry screen into its spot above the name,
   // and keeps to that spot as the window changes size.
@@ -78,7 +82,7 @@ function Stage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat) return;
       const focused = document.activeElement;
-      if (focused instanceof HTMLButtonElement || focused instanceof HTMLInputElement || focused?.getAttribute("role") === "slider") return;
+      if (focused instanceof HTMLButtonElement || focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || focused?.getAttribute("role") === "slider") return;
       event.preventDefault();
       if (player.current) player.toggle();
       else player.toggleMusic();
@@ -136,13 +140,13 @@ function Stage() {
   }
 
   // The email link still opens the mail app, but not everyone has one set up, so it
-  // also copies the address and says so.
-  async function copyEmail(address: string) {
+  // also copies the address and says so. The Discord button only copies.
+  async function copyText(label: string, text: string) {
     try {
-      await navigator.clipboard.writeText(address);
+      await navigator.clipboard.writeText(text);
     } catch {
       const field = document.createElement("textarea");
-      field.value = address;
+      field.value = text;
       field.setAttribute("readonly", "");
       field.style.position = "fixed";
       field.style.opacity = "0";
@@ -151,9 +155,9 @@ function Stage() {
       document.execCommand("copy");
       field.remove();
     }
-    setCopied(count => count + 1);
+    setCopied(last => ({ label, text, count: (last?.count ?? 0) + 1 }));
     window.clearTimeout(copiedTimer.current);
-    copiedTimer.current = window.setTimeout(() => setCopied(0), 1800);
+    copiedTimer.current = window.setTimeout(() => setCopied(null), 1800);
   }
 
   // Clicking empty sky sends a ripple through it, like the one on the way in.
@@ -181,44 +185,52 @@ function Stage() {
         <button type="button" className="icon-button" onClick={player.toggleMusic} aria-pressed={player.musicOn} aria-label={player.musicOn ? "Pause music" : "Play music"}>
           <SoundIcon muted={!player.musicOn} />
         </button>
+        <StarTrigger garden={garden} label={content.labels.star} />
       </div>
 
       <section ref={hero} className="hero">
         <span ref={slot} className="avatar-slot" aria-hidden="true" />
-        <h1 className="hero-name"><span className="visually-hidden">{site.name}</span><Wordmark text={site.name} /><SpeedLines set="wordmark" /></h1>
-        <div className="hero-bio">{site.bio.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
+        <h1 className="hero-name"><span className="visually-hidden">{content.name}</span><Wordmark text={content.name} /><SpeedLines set="wordmark" /></h1>
+        <div className="hero-bio">{content.bio.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
         <nav className="hero-links" aria-label="Links">
-          {site.links.map(link => {
-            const email = link.href.startsWith("mailto:") ? link.href.slice("mailto:".length) : null;
-            return <span key={link.label} className="hero-link">
-              <a
-                className="icon-button"
-                href={link.href}
-                aria-label={link.label}
-                target={link.href.startsWith("http") ? "_blank" : undefined}
-                rel="noreferrer"
-                onClick={email ? () => void copyEmail(email) : undefined}
-              >
-                <LinkIcon label={link.label} />
-              </a>
-              {email && copied > 0 && <span key={copied} className="copied-note" aria-hidden="true">copied</span>}
+          {content.links.map((link, index) => {
+            const { href, copy, label } = linkTarget(link);
+            const id = String(index);
+            const onClick = copy ? () => void copyText(id, copy) : undefined;
+            return <span key={index} className="hero-link">
+              {href
+                ? <a
+                  className="icon-button"
+                  href={href}
+                  aria-label={label}
+                  target={href.startsWith("http") ? "_blank" : undefined}
+                  rel="noreferrer"
+                  onClick={onClick}
+                >
+                  <LinkIcon kind={link.kind} />
+                </a>
+                : <button type="button" className="icon-button" aria-label={label} title={copy ?? undefined} onClick={onClick}>
+                  <LinkIcon kind={link.kind} />
+                </button>}
+              {/* A link shows where it goes; a copy-only button doesn't, so its note says what was copied. */}
+              {copied?.label === id && <span key={copied.count} className="copied-note" aria-hidden="true">{href ? "copied" : `copied ${copied.text}`}</span>}
             </span>;
           })}
-          <span className="visually-hidden" role="status">{copied > 0 ? "Email address copied" : ""}</span>
+          <span className="visually-hidden" role="status">{copied ? `${copied.text} copied` : ""}</span>
         </nav>
         <div className="hero-actions">
-          <a
+          {content.elsewhere.label && <a
             ref={elsewhere}
             className="glass-link hero-elsewhere"
-            href={site.elsewhere.href}
-            target={site.elsewhere.href.startsWith("http") ? "_blank" : undefined}
+            href={content.elsewhere.href || "#"}
+            target={content.elsewhere.href ? "_blank" : undefined}
             rel="noreferrer"
           >
-            {site.elsewhere.label}
+            {content.elsewhere.label}
             {/* Two arrows: on hover one flies out and the other comes in behind it. */}
             <span className="glass-link-arrow" aria-hidden="true"><ExternalIcon /><ExternalIcon /></span>
             <span className="visually-hidden"> (opens another site)</span>
-          </a>
+          </a>}
           <button
             ref={beatsButton}
             type="button"
@@ -226,18 +238,24 @@ function Stage() {
             aria-expanded={beatsOpen}
             aria-controls="beats"
             onClick={() => (beatsOpen ? closeBeats() : openBeats())}
-          >beats</button>
+          >{content.labels.beats}</button>
         </div>
       </section>
 
       {beatsOpen && <button type="button" className="sheet-backdrop" aria-label="Close beats" tabIndex={-1} onClick={closeBeats} />}
       <aside ref={beatsPanel} id="beats" className="beats-wrap" data-open={beatsOpen ? "" : undefined} inert={!beatsOpen}>
-        <BeatsPanel onClose={closeBeats} />
+        <BeatsPanel title={content.labels.beats} onClose={closeBeats} />
         <SpeedLines set="panel" />
       </aside>
 
+      <StarField garden={garden} />
+
       <PlayerBar />
     </main>
+
+    <StarComposer garden={garden} />
+    <StarNote garden={garden} />
+    <StarPlacing garden={garden} />
 
     {/* The avatar lives outside the page so it can glide from the entry screen to its spot. */}
     <div ref={dock} className="avatar-dock" data-entered={entered ? "" : undefined}>
@@ -246,10 +264,10 @@ function Stage() {
     </div>
 
     {!entered && <div className="entry">
-      <button type="button" className="entry-target" onClick={enter} aria-label={`Enter ${site.name}'s site with sound`}>
+      <button type="button" className="entry-target" onClick={enter} aria-label={`Enter ${content.name}'s site with sound`}>
         <span className="entry-prompt">
-          <span className="entry-text">click to enter</span>
-          <span className="entry-hint">best with sound on</span>
+          <span className="entry-text">{content.labels.enter}</span>
+          {content.labels.enterHint && <span className="entry-hint">{content.labels.enterHint}</span>}
         </span>
       </button>
     </div>}

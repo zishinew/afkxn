@@ -49,7 +49,6 @@ export function Wordmark({ text }: { text: string }) {
   }
 
   function kick(index: number) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const side = Math.random() < 0.5 ? -1 : 1;
     for (let i = 0; i < text.length; i++) {
       const share = SPREAD[Math.abs(i - index)];
