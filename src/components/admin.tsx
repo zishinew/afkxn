@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
-import { audioTypes, checkUpload, coverTypes, KEY_MAX, parseBeatDetails, TITLE_MAX, type AdminBeat, type UploadKind } from "@/data/beats";
+import { AUDIO_MAX_BYTES, audioTypes, checkUpload, coverTypes, KEY_MAX, parseBeatDetails, TITLE_MAX, type AdminBeat, type UploadKind } from "@/data/beats";
 import { newPasswordProblem, PASSWORD_MIN } from "@/data/password";
 import { defaultContent, limits, linkKindNames, linkKinds, parseSiteContent, type LinkKind, type SiteContent, type SiteLink } from "@/data/site";
 import { STARS_SHOWN, type AdminStar } from "@/data/stars";
@@ -9,6 +9,7 @@ import { ExternalIcon, LinkIcon, PlayIcon, SketchFilters } from "@/components/ic
 import { LiquidSky } from "@/components/liquid-sky";
 import { StarArt } from "@/components/star-art";
 import { Wordmark } from "@/components/wordmark";
+import { shrinkWav } from "@/lib/shrink-wav";
 
 /**
  * afkxn's admin page: sign in with the admin password, upload beats (audio plus optional
@@ -38,6 +39,21 @@ async function api<T>(url: string, method = "GET", body?: unknown): Promise<T> {
 // Some systems leave the type off certain files; fall back to the extension.
 const extensionTypes: Record<string, string> = { mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/x-m4a", aac: "audio/aac", ogg: "audio/ogg", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const typeOf = (file: File) => file.type || extensionTypes[file.name.split(".").pop()?.toLowerCase() ?? ""] || "";
+
+const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const needsShrinking = (file: File) => file.size > AUDIO_MAX_BYTES && audioTypes[typeOf(file)] === "wav";
+
+/** A WAV over the limit is written again at a lower bit depth so it fits (src/lib/shrink-wav.ts). Anything else is left as it is. */
+async function fitAudio(file: File): Promise<{ file: File; note: string } | { error: string }> {
+  if (!needsShrinking(file)) return { file, note: "" };
+  try {
+    const shrunk = await shrinkWav(file, AUDIO_MAX_BYTES);
+    if (!shrunk) return { error: "that wav is too long to fit in 50 MB, even at 16-bit. export it as an mp3 instead" };
+    return { file: shrunk.file, note: `shrunk from ${megabytes(file.size)} to ${shrunk.bits}-bit, ${shrunk.sampleRate / 1000} kHz so it fits` };
+  } catch {
+    return { error: "couldn't shrink that wav. export it as an mp3, or as a 16-bit wav" };
+  }
+}
 
 function readDuration(file: File) {
   return new Promise<number | null>(resolve => {
@@ -278,9 +294,11 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [shrinking, setShrinking] = useState(false);
+  const [audioNote, setAudioNote] = useState("");
   const audioInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
-  const busy = progress !== null || saving;
+  const busy = progress !== null || saving || shrinking;
 
   useEffect(() => () => {
     if (coverPreview) URL.revokeObjectURL(coverPreview);
@@ -288,13 +306,18 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
 
   async function pickAudio(file: File | undefined) {
     if (!file) return;
-    const problem = checkUpload("audio", typeOf(file), file.size);
-    setError(problem ?? "");
+    setError("");
     setDone("");
-    if (problem) return;
-    setAudio(file);
+    setShrinking(needsShrinking(file));
+    const fitted = await fitAudio(file);
+    setShrinking(false);
+    if ("error" in fitted) return setError(fitted.error);
+    const problem = checkUpload("audio", typeOf(fitted.file), fitted.file.size);
+    if (problem) return setError(problem);
+    setAudio(fitted.file);
+    setAudioNote(fitted.note);
     if (!title) setTitle(titleFrom(file.name));
-    setDuration(await readDuration(file));
+    setDuration(await readDuration(fitted.file));
   }
 
   function pickCover(file: File | undefined) {
@@ -314,6 +337,7 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
 
   function reset() {
     setAudio(null);
+    setAudioNote("");
     clearCover();
     setDuration(null);
     setTitle("");
@@ -378,9 +402,11 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
     >
       <label className="admin-drop-audio">
         <input ref={audioInput} type="file" accept={Object.keys(audioTypes).join(",") + ",.mp3,.wav,.m4a,.aac,.ogg"} onChange={event => void pickAudio(event.target.files?.[0])} disabled={busy} />
-        {audio
-          ? <><strong>{audio.name}</strong><span>{[formatTime(duration ?? undefined), `${(audio.size / 1024 / 1024).toFixed(1)} MB`].filter(Boolean).join(" · ")} · click to swap</span></>
-          : <><strong>drop the audio here</strong><span>or click to pick a file · mp3, wav, m4a or ogg, up to 50 MB</span></>}
+        {shrinking
+          ? <><strong>shrinking the wav…</strong><span>it's over 50 MB, so it's being rewritten at a lower bit depth to fit. this takes a few seconds.</span></>
+          : audio
+            ? <><strong>{audio.name}</strong><span>{[formatTime(duration ?? undefined), megabytes(audio.size)].filter(Boolean).join(" · ")} · click to swap</span>{audioNote && <span>{audioNote}</span>}</>
+            : <><strong>drop the audio here</strong><span>or click to pick a file · mp3, wav, m4a or ogg, up to 50 MB (bigger wavs get shrunk to fit)</span></>}
       </label>
       <div className="admin-drop-cover">
         <label className="admin-cover-pick" aria-label={cover ? "change cover" : "add a cover (optional)"}>
@@ -527,6 +553,7 @@ function EntryMusicCard({ music, beats, onChange, onSignedOut }: { music: EntryM
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [shrinking, setShrinking] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const fromBeat = music.path ? beats.find(beat => beat.audioUrl === music.url) : undefined;
@@ -554,19 +581,25 @@ function EntryMusicCard({ music, beats, onChange, onSignedOut }: { music: EntryM
   async function upload(file: File | undefined) {
     if (fileInput.current) fileInput.current.value = "";
     if (!file) return;
-    const problem = checkUpload("audio", typeOf(file), file.size);
     setDone("");
-    if (problem) return setError(problem);
     setError("");
     setBusy(true);
+    setShrinking(needsShrinking(file));
+    const fitted = await fitAudio(file);
+    setShrinking(false);
+    const problem = "error" in fitted ? fitted.error : checkUpload("audio", typeOf(fitted.file), fitted.file.size);
+    if (problem || "error" in fitted) {
+      setBusy(false);
+      return setError(problem ?? "");
+    }
     let path = "";
     try {
       setProgress(0);
-      path = await uploadFile("audio", file, setProgress);
+      path = await uploadFile("audio", fitted.file, setProgress);
       setProgress(null);
       const title = titleFrom(file.name) || "your track";
       onChange((await api<{ music: EntryMusic }>("/api/admin/entry-music", "PUT", { audioPath: path, title })).music);
-      setDone(`“${title}” plays on entry now.`);
+      setDone(`“${title}” plays on entry now.${fitted.note ? ` (${fitted.note}.)` : ""}`);
     } catch (failure) {
       if (path) void api("/api/admin/uploads", "DELETE", { paths: [path] }).catch(() => {});
       if (failure instanceof SignedOut) return onSignedOut();
@@ -619,8 +652,9 @@ function EntryMusicCard({ music, beats, onChange, onSignedOut }: { music: EntryM
         <input ref={fileInput} type="file" accept={Object.keys(audioTypes).join(",") + ",.mp3,.wav,.m4a,.aac,.ogg"} onChange={event => void upload(event.target.files?.[0])} disabled={busy} />
         or upload a track
       </label>
-      <span>mp3, wav, m4a or ogg, up to 50 MB. it won't show in your beats.</span>
+      <span>mp3, wav, m4a or ogg, up to 50 MB (bigger wavs get shrunk to fit). it won't show in your beats.</span>
     </div>
+    {shrinking && <p className="admin-quiet" role="status">shrinking the wav to fit under 50 MB…</p>}
     {progress !== null && <div className="admin-progress">
       <progress max={1} value={progress} aria-label="upload progress" />
       <span>uploading… {Math.round(progress * 100)}%</span>

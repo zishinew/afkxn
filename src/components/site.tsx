@@ -13,6 +13,7 @@ import { SpeedLines } from "@/components/speed-lines";
 import { StarComposer, StarField, StarNote, StarPlacing, StarTrigger, useStarGarden } from "@/components/stars";
 import { Wordmark } from "@/components/wordmark";
 import { useSlideMotion } from "@/lib/use-slide-motion";
+import { useVisualizer } from "@/lib/use-visualizer";
 
 /** The page. Its text, links and entry music come from /admin (see src/lib/site-settings.ts). */
 export function Site({ beats, content, music }: { beats: Beat[]; content: SiteContent; music: string }) {
@@ -39,6 +40,7 @@ function Stage({ content }: { content: SiteContent }) {
   const beatsPanel = useRef<HTMLElement>(null);
   // Visitors' stars: writing one closes the beats panel, and placing or clicking one ripples the sky.
   const garden = useStarGarden({ onOpen: () => closeBeats(), onPlant: point => setRipple(point), onPoke: point => setRipple(point) });
+  useVisualizer(stage, player.readSpectrum, entered && player.playing && Boolean(player.current));
 
   // The avatar glides from the middle of the entry screen into its spot above the name,
   // and keeps to that spot as the window changes size.

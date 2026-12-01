@@ -23,6 +23,12 @@ type Player = {
   audio: () => HTMLAudioElement | null;
   /** The low end of whatever is playing right now, 0 to 1. Cheap enough to call every frame. */
   readLevel: () => number;
+  /**
+   * The spectrum of the beat that's playing, in decibels, low to high (about 94 Hz a step),
+   * or null when no beat is playing. Sharper than readLevel's and never capped, so hits
+   * stand out. Shared and overwritten on every call, so read it straight away.
+   */
+  readSpectrum: () => Float32Array | null;
 };
 
 const PlayerContext = createContext<Player | null>(null);
@@ -50,7 +56,7 @@ function makeAudio(src?: string) {
 export function PlayerProvider({ beats, music, children }: { beats: Beat[]; music: string; children: ReactNode }) {
   const beatRef = useRef<HTMLAudioElement | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
-  const graph = useRef<{ context: AudioContext; analyser: AnalyserNode; bins: Uint8Array<ArrayBuffer>; wired: WeakSet<HTMLAudioElement> } | null>(null);
+  const graph = useRef<{ context: AudioContext; analyser: AnalyserNode; bins: Uint8Array<ArrayBuffer>; spectrum: AnalyserNode; spectrumBins: Float32Array<ArrayBuffer>; wired: WeakSet<HTMLAudioElement> } | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
@@ -65,8 +71,13 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
         const analyser = context.createAnalyser();
         analyser.fftSize = 512;
         analyser.smoothingTimeConstant = 0.6;
-        analyser.connect(context.destination);
-        graph.current = { context, analyser, bins: new Uint8Array(analyser.frequencyBinCount), wired: new WeakSet() };
+        // A second, quicker meter for the visualizer (src/lib/use-visualizer.ts). Sound passes through both unchanged.
+        const spectrum = context.createAnalyser();
+        spectrum.fftSize = 512;
+        spectrum.smoothingTimeConstant = 0.3;
+        analyser.connect(spectrum);
+        spectrum.connect(context.destination);
+        graph.current = { context, analyser, bins: new Uint8Array(analyser.frequencyBinCount), spectrum, spectrumBins: new Float32Array(spectrum.frequencyBinCount), wired: new WeakSet() };
       }
       const current = graph.current;
       if (current.context.state === "suspended") void current.context.resume();
@@ -185,6 +196,14 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
     return Math.max(0, (sum / 5 / 255 - 0.35) / 0.65);
   }, []);
 
+  const readSpectrum = useCallback(() => {
+    const current = graph.current;
+    const beat = beatRef.current;
+    if (!current || !beat || beat.paused) return null;
+    current.spectrum.getFloatFrequencyData(current.spectrumBins);
+    return current.spectrumBins;
+  }, []);
+
   const value = useMemo<Player>(() => ({
     beats,
     current: beats.find(beat => beat.id === currentId) ?? null,
@@ -199,7 +218,8 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
     seek,
     audio: () => beatRef.current,
     readLevel,
-  }), [beats, currentId, playing, musicOn, startMusic, toggleMusic, play, toggle, step, seek, readLevel]);
+    readSpectrum,
+  }), [beats, currentId, playing, musicOn, startMusic, toggleMusic, play, toggle, step, seek, readLevel, readSpectrum]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

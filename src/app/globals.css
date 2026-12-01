@@ -163,6 +163,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
   translate: 0 calc(var(--hop-y, 0) * 1em);
   rotate: calc(var(--hop-r, 0) * 1deg);
   transform-origin: 50% 85%;
+  /* While a beat plays (src/lib/use-visualizer.ts): each letter jumps and stretches with its slice of the sound. */
+  transform: translateY(calc(var(--viz, 0) * -0.13em)) scaleY(calc(1 + var(--viz, 0) * 0.09));
 }
 .wordmark-letter::before,
 .wordmark-letter::after {
@@ -203,6 +205,9 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .hero-bio p + p { margin-top: 0.6em; }
 .hero-links { display: flex; justify-content: center; gap: 6px; margin-top: clamp(8px, 1.8vh, 18px); }
 .hero-link { position: relative; display: inline-grid; }
+/* While a beat plays, each icon bounces with its own slice of the sound, and the buttons pump on the kick. */
+.hero-link > :is(a, button) { transform: translateY(calc(var(--viz, 0) * -6px)) scale(calc(1 + var(--viz, 0) * 0.18)); }
+.hero-actions > :is(a, button), .star-trigger { scale: calc(1 + var(--viz, 0) * 0.06); }
 /* Slides out beside the email or Discord icon when something is copied, then fades. */
 .copied-note {
   position: absolute;

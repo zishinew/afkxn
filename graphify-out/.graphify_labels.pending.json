@@ -1,10 +1,16 @@
 {
   "2": "site.tsx",
-  "4": "admin.tsx",
+  "4": "Admin",
   "5": "stars.tsx",
   "6": "lib/beats.ts",
   "7": "lib/beats.ts",
   "10": "star-store.ts",
   "11": "admin-auth.ts",
-  "12": "app/page.tsx"
+  "12": "layout.tsx",
+  "13": "admin.tsx",
+  "14": "Uploader",
+  "15": "data/beats.ts",
+  "16": "newPasswordProblem",
+  "17": "SiteEditor",
+  "18": "shrink-wav.ts"
 }

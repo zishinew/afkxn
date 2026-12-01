@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "src/app/admin/page.tsx": {
-    "mtime": 1796153486.547153,
-    "seen": 1796155736.458169,
-    "ast_hash": "b94dfdb11834cbcdae0d11c5aadd3763",
+    "mtime": 1796156514.712221,
+    "seen": 1796156585.815413,
+    "ast_hash": "e2812c4d6f7a91bca0f7d94c8640378a",
     "semantic_hash": ""
   },
   "src/app/api/admin/beats/[id]/route.ts": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "src/components/admin.tsx": {
-    "mtime": 1796156065.1203961,
-    "seen": 1796156166.150439,
-    "ast_hash": "a8ae8d93d129c04394a04f28919750b1",
+    "mtime": 1796156522.301711,
+    "seen": 1796156585.8156722,
+    "ast_hash": "8af8c7a2d7736f25507cc3388cecc834",
     "semantic_hash": ""
   },
   "src/lib/admin-auth.ts": {
