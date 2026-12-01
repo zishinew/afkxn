@@ -204,32 +204,46 @@ export function LiquidSky({ entered, ripple, readBands }: {
     if (!element) return;
     const gl = element.getContext("webgl", { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: "high-performance" });
     if (!gl) return;
-    const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-    if (!vertex || !fragment) return;
-    const program = gl.createProgram()!;
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      console.error(gl.getProgramInfoLog(program));
-      return;
-    }
-    gl.useProgram(program);
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(program, "position");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
-    const u = (name: string) => gl.getUniformLocation(program, name);
-    const uRes = u("uRes"), uTime = u("uTime"), uDpr = u("uDpr"), uMouse = u("uMouse");
-    const uEnter = u("uEnter"), uRipple = u("uRipple"), uBands = u("uBands"), uFlow = u("uFlow"), uKicks = u("uKicks");
+    // Everything that lives on the GPU. Phones take it away now and then (switching apps,
+    // locking the screen, running low on memory). Then the canvas hides, so the plain
+    // gradient behind it shows instead of a black screen, and the sky is built again when
+    // the phone hands the GPU back.
+    const build = () => {
+      const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
+      const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
+      const program = gl.createProgram();
+      if (!vertex || !fragment || !program) return null;
+      gl.attachShader(program, vertex);
+      gl.attachShader(program, fragment);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(program));
+        return null;
+      }
+      gl.useProgram(program);
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const position = gl.getAttribLocation(program, "position");
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      const u = (name: string) => gl.getUniformLocation(program, name);
+      return {
+        program, vertex, fragment, buffer,
+        uRes: u("uRes"), uTime: u("uTime"), uDpr: u("uDpr"), uMouse: u("uMouse"), uEnter: u("uEnter"),
+        uRipple: u("uRipple"), uBands: u("uBands"), uFlow: u("uFlow"), uKicks: u("uKicks"),
+      };
+    };
+    let scene = build();
+    if (!scene) return;
 
+    // Phones draw at one pixel per CSS pixel, under half the work of 1.5, which keeps
+    // them cool and makes it less likely the phone takes the GPU away at all.
+    const sharpest = window.matchMedia("(pointer: coarse)").matches ? 1 : 1.5;
     let dpr = 1;
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, sharpest);
       const width = Math.round(element.clientWidth * dpr);
       const height = Math.round(element.clientHeight * dpr);
       if (element.width !== width || element.height !== height) {
@@ -276,6 +290,11 @@ export function LiquidSky({ entered, ripple, readBands }: {
     const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
     const draw = (now: number) => {
+      if (!scene || gl.isContextLost()) {
+        element.dataset.lost = "";
+        frame = 0;
+        return;
+      }
       const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
       last = now;
       const { entered: isIn, ripple: hit, readBands: read } = state.current;
@@ -305,29 +324,53 @@ export function LiquidSky({ entered, ripple, readBands }: {
         rippleAt = { x: point.x, y: point.y, t: time };
       }
 
-      gl.uniform2f(uRes, element.width, element.height);
-      gl.uniform1f(uTime, time + 40);
-      gl.uniform1f(uDpr, dpr);
-      gl.uniform2f(uMouse, mouse.x, mouse.y);
-      gl.uniform1f(uEnter, enter);
-      gl.uniform3f(uRipple, rippleAt.x, rippleAt.y, rippleAt.t + 40);
-      gl.uniform4f(uBands, bands[0], bands[1], bands[2], bands[3]);
-      gl.uniform1f(uFlow, flow + 40);
-      gl.uniform4f(uKicks, kicks[0] + 40, kicks[1] + 40, kicks[2] + 40, kicks[3] + 40);
+      gl.uniform2f(scene.uRes, element.width, element.height);
+      gl.uniform1f(scene.uTime, time + 40);
+      gl.uniform1f(scene.uDpr, dpr);
+      gl.uniform2f(scene.uMouse, mouse.x, mouse.y);
+      gl.uniform1f(scene.uEnter, enter);
+      gl.uniform3f(scene.uRipple, rippleAt.x, rippleAt.y, rippleAt.t + 40);
+      gl.uniform4f(scene.uBands, bands[0], bands[1], bands[2], bands[3]);
+      gl.uniform1f(scene.uFlow, flow + 40);
+      gl.uniform4f(scene.uKicks, kicks[0] + 40, kicks[1] + 40, kicks[2] + 40, kicks[3] + 40);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!element.dataset.ready) element.dataset.ready = "";
+      if (element.dataset.ready === undefined) element.dataset.ready = "";
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
+
+    const lost = (event: Event) => {
+      // Without this the browser never hands the GPU back.
+      event.preventDefault();
+      cancelAnimationFrame(frame);
+      frame = 0;
+      scene = null;
+      element.dataset.lost = "";
+    };
+    const restored = () => {
+      scene = build();
+      if (!scene) return;
+      resize();
+      delete element.dataset.lost;
+      last = performance.now();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(draw);
+    };
+    element.addEventListener("webglcontextlost", lost);
+    element.addEventListener("webglcontextrestored", restored);
 
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("pointermove", move);
-      gl.deleteProgram(program);
-      gl.deleteShader(vertex);
-      gl.deleteShader(fragment);
-      gl.deleteBuffer(buffer);
+      element.removeEventListener("webglcontextlost", lost);
+      element.removeEventListener("webglcontextrestored", restored);
+      if (scene) {
+        gl.deleteProgram(scene.program);
+        gl.deleteShader(scene.vertex);
+        gl.deleteShader(scene.fragment);
+        gl.deleteBuffer(scene.buffer);
+      }
     };
   }, []);
 

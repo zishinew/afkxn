@@ -57,6 +57,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .sky { position: fixed; inset: 0; z-index: 0; background: linear-gradient(160deg, #f3f4e7, #a9d6ea 55%, #78c4e5); }
 .sky-canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease; }
 .sky-canvas[data-ready] { opacity: 1; }
+/* The phone took the GPU away (src/components/liquid-sky.tsx): show the gradient, not a black canvas, until it's back. */
+.sky-canvas[data-lost] { opacity: 0; transition: none; }
 
 /* ── Stage: the one screen ───────────────────────────── */
 /* Only there to carry the beats-open state to the page and the avatar beside it. */
