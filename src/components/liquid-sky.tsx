@@ -9,11 +9,10 @@ import { useEffect, useRef } from "react";
   sitting in its own pool of blue. Film grain and a few flecks of dust sit on top.
   Clicking to enter sends a ripple out from the click while the washed-out colours bloom.
 
-  Whatever is playing drives it like a visualizer: every kick punches the whole sky (it
-  lunges forward, floods blue and brightens, then falls back), the bass churns the swirl
-  and floods in more blue, the
-  mids deepen it, the hats fatten the halftone and scatter sparkles, the whole thing
-  flows faster when the track is loud, and each star pulses to its own part of the sound.
+  Whatever is playing moves it, gently: every kick thumps the sky (it lunges toward you
+  and settles back, and the stars bump with it), the bass stirs the swirl, the mids
+  deepen the blue a touch, it flows a little faster when the track is loud, and each
+  star swells softly with its own part of the sound. No flashes: the colours stay put.
 */
 
 const vertexSource = "attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }";
@@ -27,7 +26,7 @@ uniform float uDpr;
 uniform vec2 uMouse;
 uniform float uEnter;
 uniform vec3 uRipple;
-// Kick, bass, mids and highs, 0 to 1, eased.
+// Kick, bass, mids and highs, 0 to 1, eased (one per star).
 uniform vec4 uBands;
 // The swirl's own clock, which runs faster when the music is loud.
 uniform float uFlow;
@@ -81,9 +80,9 @@ float sdStar5(vec2 p, float r, float rf) {
 
 mat2 rot(float a) { float c = cos(a); float s = sin(a); return mat2(c, -s, s, c); }
 
-// One kick's punch, \`kt\` seconds after it landed: hits hard in a few milliseconds, gone in a quarter second.
+// One kick's thump, \`kt\` seconds after it landed: in within 40 ms, settled in about a third of a second.
 float kickPunch(float kt) {
-  return kt < 0.0 ? 0.0 : smoothstep(0.0, 0.025, kt) * exp(-kt * 9.0);
+  return kt < 0.0 ? 0.0 : smoothstep(0.0, 0.04, kt) * exp(-kt * 7.0);
 }
 
 void main() {
@@ -91,10 +90,8 @@ void main() {
   vec2 uv = (frag - 0.5 * uRes) / uRes.y;
   float aspect = uRes.x / uRes.y;
   float t = uTime;
-  float kick = uBands.x;
   float bass = uBands.y;
   float mids = uBands.z;
-  float highs = uBands.w;
 
   // The ripple from the click that let the visitor in.
   float rt = t - uRipple.z;
@@ -106,22 +103,22 @@ void main() {
   }
   vec2 p = uv + rd / (rl + 1e-3) * ring * 0.04;
 
-  // Every kick punches: the liquid lunges toward you, then settles back.
+  // Every kick thumps: the liquid lunges toward you, then settles back.
   float punch = min(kickPunch(t - uKicks.x) + kickPunch(t - uKicks.y) + kickPunch(t - uKicks.z) + kickPunch(t - uKicks.w), 1.0);
-  p *= 1.0 - punch * 0.05 - kick * 0.012;
+  p *= 1.0 - punch * 0.04;
 
   // The pointer stirs the liquid around it.
   vec2 md = p - uMouse;
   p += vec2(-md.y, md.x) * exp(-dot(md, md) * 9.0) * 0.22;
 
-  // Domain-warped swirl; the bass churns it harder.
+  // Domain-warped swirl; the bass stirs it.
   float s = uFlow * 0.04;
   vec2 q = p * 1.1;
   vec2 a = vec2(fbm(q + vec2(0.0, s)), fbm(q + vec2(5.2, 1.3) - s));
   vec2 b = vec2(fbm(q + 2.7 * a + vec2(1.7, 9.2) + s * 1.3), fbm(q + 2.7 * a + vec2(8.3, 2.8) - s * 0.9));
-  float f = fbm(q + (2.5 + bass * 0.45) * b + vec2(bass * 0.12, kick * 0.05));
+  float f = fbm(q + (2.5 + bass * 0.2) * b + vec2(bass * 0.08, 0.0));
 
-  // Glowing stars, each pulling a pool of blue around itself and pulsing to its own band.
+  // Glowing stars, each pulling a pool of blue around itself, swelling with its own band and bumping on the kick.
   float pool = 0.0;
   float glow = 0.0;
   float core = 0.0;
@@ -133,16 +130,16 @@ void main() {
     );
     vec2 drift = vec2(sin(t * (0.07 + fi * 0.013) + fi * 2.1), cos(t * (0.06 + fi * 0.011) + fi * 1.7)) * 0.07;
     float lv = dot(uBands, vec4(equal(vec4(fi), vec4(0.0, 1.0, 2.0, 3.0))));
-    float r = (0.05 + 0.045 * hash(vec2(fi, 3.7))) * (1.0 + lv * 0.3);
+    float r = (0.05 + 0.045 * hash(vec2(fi, 3.7))) * (1.0 + lv * 0.12 + punch * 0.08);
     vec2 sp = rot(t * 0.05 * (hash(vec2(fi, 9.9)) - 0.5) + fi) * (uv - anchor - drift);
     float d = sdStar5(sp, r, 0.52) - r * 0.16;
-    pool = max(pool, exp(-max(d, 0.0) * (8.0 - lv * 3.0)));
-    glow = max(glow, exp(-max(d, 0.0) * (30.0 - lv * 14.0)) * (0.5 + lv * 0.5));
+    pool = max(pool, exp(-max(d, 0.0) * 8.0));
+    glow = max(glow, exp(-max(d, 0.0) * (30.0 - lv * 5.0)) * (0.5 + lv * 0.15));
     core = max(core, 1.0 - smoothstep(-r * 0.25, r * 0.12, d));
   }
 
-  float v = clamp(smoothstep(0.37 - bass * 0.05 - punch * 0.07, 0.55, f) + pool * 0.9, 0.0, 1.0);
-  float deep = clamp(smoothstep(0.58 - mids * 0.1, 0.78, f) * (0.6 + mids * 0.25) + pool * 0.5, 0.0, 1.0);
+  float v = clamp(smoothstep(0.37, 0.55, f) + pool * 0.9, 0.0, 1.0);
+  float deep = clamp(smoothstep(0.58 - mids * 0.04, 0.78, f) * (0.6 + mids * 0.08) + pool * 0.5, 0.0, 1.0);
   vec3 blue = mix(SKY, AZURE, deep);
 
   // Where cream meets blue: a lavender fringe printed in halftone dots.
@@ -150,7 +147,7 @@ void main() {
   float cell = 3.6 * uDpr;
   vec2 hp = rot(0.785) * frag / cell;
   float dotDist = length(fract(hp) - 0.5);
-  float radius = sqrt(v) * (0.74 + highs * 0.14);
+  float radius = sqrt(v) * 0.74;
   float aa = 1.0 / cell;
   float dotMask = 1.0 - smoothstep(radius - aa, radius + aa, dotDist);
   vec3 smooth_ = mix(mix(CREAM, blue, v), LAVENDER, band * 0.5);
@@ -159,7 +156,7 @@ void main() {
   // A faint dot screen across the cream, like the paper it's printed on.
   col *= 1.0 - 0.03 * (1.0 - smoothstep(0.18 - aa, 0.18 + aa, dotDist)) * (1.0 - v);
 
-  // Stars on top: blurry white glow, brighter on their beat.
+  // Stars on top: blurry white glow.
   col = mix(col, vec3(1.0), glow);
   col = mix(col, vec3(1.0), core);
 
@@ -168,14 +165,12 @@ void main() {
   vec3 washed = mix(vec3(lum) * vec3(0.93, 0.96, 1.04), col, 0.45) * 0.9 + 0.08;
   col = mix(washed, col, uEnter);
 
-  // Film grain, a few flecks of dust (a shower of them on the hats) and a soft vignette.
-  col += (hash(frag + fract(t * 7.0) * 91.0) - 0.5) * (0.055 + highs * 0.02);
-  float fleck = step(0.99975 - highs * 0.0015, hash(floor(frag / (2.0 * uDpr)) + floor(t * 6.0) * 1.37));
+  // Film grain, a few flecks of dust and a soft vignette.
+  col += (hash(frag + fract(t * 7.0) * 91.0) - 0.5) * 0.055;
+  float fleck = step(0.99975, hash(floor(frag / (2.0 * uDpr)) + floor(t * 6.0) * 1.37));
   col = mix(col, vec3(1.0), fleck * 0.7);
   float vignette = clamp(pow(length(uv / vec2(aspect, 1.0)) * 1.25, 3.0), 0.0, 1.0);
-  col = mix(col, col * vec3(0.8, 0.88, 1.0), vignette * (0.5 + punch * 0.35));
-  // The kick's flash: the middle of the sky lifts for an instant.
-  col += punch * 0.05 * (1.0 - vignette);
+  col = mix(col, col * vec3(0.8, 0.88, 1.0), vignette * 0.5);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -267,12 +262,12 @@ export function LiquidSky({ entered, ripple, readBands }: {
     let rippleKey: object | null = null;
     let rippleAt = { x: 0, y: 0, t: -10 };
 
-    // The music, eased per band so hits snap in and fall away smoothly. Kicks are counted
-    // when the low end jumps, and each one punches the sky. People who ask for less motion
-    // get a gentler version with no punches.
+    // The music, eased per band: the kick quick, everything else slow, so nothing flickers.
+    // Kicks are counted when the low end jumps, and each one thumps the sky. People who ask
+    // for less motion get a gentler version with no thumps.
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const bands = [0, 0, 0, 0];
-    const speeds = [[30, 6], [14, 4], [12, 4], [30, 8]];
+    const speeds = [[20, 5], [6, 2], [5, 2], [6, 2]];
     let energy = 0;
     let flow = 0;
     const kicks = [-10, -10, -10, -10];
@@ -295,8 +290,8 @@ export function LiquidSky({ entered, ripple, readBands }: {
       });
       const loudness = (goals[0] + goals[1] + goals[2] + goals[3]) / 4;
       energy += (loudness - energy) * ease(loudness > energy ? 2 : 1, dt);
-      flow += dt * speed * (1 + energy * (calm ? 0.5 : 1.8));
-      if (armed && goals[0] > 0.55 && time - kicks[(kickCount + 3) % 4] > 0.2) {
+      flow += dt * speed * (1 + energy * (calm ? 0.3 : 0.6));
+      if (armed && goals[0] > 0.55 && time - kicks[(kickCount + 3) % 4] > 0.25) {
         if (!calm) kicks[kickCount++ % 4] = time;
         armed = false;
       } else if (goals[0] < 0.3) {
