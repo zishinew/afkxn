@@ -4,5 +4,7 @@
   "5": "stars.tsx",
   "6": "lib/beats.ts",
   "7": "lib/beats.ts",
-  "11": "admin-auth.ts"
+  "10": "star-store.ts",
+  "11": "admin-auth.ts",
+  "12": "app/page.tsx"
 }

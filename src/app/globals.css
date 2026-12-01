@@ -835,120 +835,226 @@ html[data-placing] :is(.stage, .topbar, .hero, .sky, .sky-canvas) { cursor: none
   .beat-row { grid-template-columns: auto minmax(0, 1fr) 2.4rem 2.6rem; gap: 10px; }
 }
 
-/* ---------- Admin (/admin): sign in, upload and manage beats ---------- */
-.admin { height: 100dvh; overflow-y: auto; background: radial-gradient(120% 80% at 50% 0%, #eef8fc 0%, #cfe6ef 55%, #bcdbe8 100%); }
-.admin-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 760px; margin: 0 auto; padding: 22px 20px 6px; }
-.admin-brand { color: var(--ink); font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
-.admin-brand span { margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 0.75rem; font-weight: 650; letter-spacing: 0; vertical-align: 3px; }
-.admin-top-links { display: flex; gap: 6px; }
-.admin-top-links :is(a, button) { padding: 8px 13px; border: 0; border-radius: 999px; background: var(--glass); color: var(--ink); font: inherit; font-size: 0.9rem; text-decoration: none; }
-.admin-top-links :is(a, button):hover { background: #fff; }
-.admin-main { display: grid; gap: 16px; max-width: 760px; margin: 0 auto; padding: 12px 20px 64px; }
-.admin-card { display: grid; gap: 14px; padding: 22px; border-radius: 20px; background: rgb(255 255 255 / 0.72); box-shadow: var(--soft-shadow); backdrop-filter: blur(18px) saturate(1.2); }
-.admin-card :is(h1, h2) { margin: 0; font-size: 1.15rem; font-weight: 750; letter-spacing: -0.01em; }
-.admin-count { margin-left: 4px; color: var(--muted); font-weight: 600; }
-.admin-sign-in { width: 100%; max-width: 380px; box-sizing: border-box; margin: 8vh auto 0; }
+/* ---------- Admin (/admin) ---------- */
+/*
+ * Same look as the page: the liquid sky behind everything, the wordmark up top, frosted
+ * panels like the beats panel, glass buttons on the sky and solid ones inside panels,
+ * small corner radii, and lists ruled like the beats list.
+ */
+.admin { position: relative; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+.admin-top, .admin-main { position: relative; z-index: 1; }
+.admin-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: clamp(12px, 2.6vh, 26px) 20px 0;
+  animation: rise 700ms var(--ease-settle) both;
+}
+.admin-brand { display: inline-flex; align-items: center; gap: 2px; color: var(--ink); text-decoration: none; }
+.admin-brand .wordmark { font-size: clamp(44px, 7vw, 62px); }
+.admin-tag { padding: 0.2rem 0.5rem; border-radius: 0.35rem; background: var(--ink); color: #fff; font-size: 0.78rem; font-weight: 650; line-height: 1.2; translate: 0 0.15rem; }
+.admin-top-links { display: flex; gap: 8px; }
+.admin-top-links .glass-link { min-height: 2.5rem; padding-block: 0.35rem; font-size: 0.9rem; }
+.admin-main { display: grid; gap: 14px; max-width: 780px; margin: 0 auto; padding: 14px 20px 72px; }
+.admin-main > .admin-quiet { padding: 4px 2px; }
+.admin-tabs { display: flex; gap: 8px; max-width: 100%; margin: -4px; padding: 4px 4px 6px; overflow-x: auto; animation: rise 700ms var(--ease-settle) 60ms both; }
+.admin-tab { flex: none; min-height: 2.6rem; padding: 0.4rem 1.05rem; font-size: 0.92rem; }
+.admin-tab[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+.admin-panel { display: grid; gap: 14px; }
+.admin-panel[hidden] { display: none; }
+
+/* Panels: frosted like the beats panel, a touch more solid so forms stay easy to read. */
+.admin-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px 20px 22px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.58);
+  box-shadow: var(--soft-shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  animation: rise 600ms var(--ease-settle) both;
+}
+.admin-card:nth-child(2) { animation-delay: 70ms; }
+.admin-card:nth-child(3) { animation-delay: 140ms; }
+.admin-card:nth-child(4) { animation-delay: 210ms; }
+.admin-card > :is(h1, h2), .admin-card-head { padding: 0 2px 14px; border-bottom: 1px solid var(--line); }
+.admin-card :is(h1, h2) { margin: 0; font-size: clamp(22px, 2.6vw, 27px); font-weight: 650; line-height: 1.05; letter-spacing: -0.03em; }
+.admin-card-head { display: grid; gap: 6px; }
+.admin-card-head .admin-quiet { font-size: 0.9rem; }
+.admin-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.admin-count { margin-left: 6px; font-size: 13px; font-weight: 520; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.admin-sign-in { width: 100%; max-width: 380px; box-sizing: border-box; margin: 9vh auto 0; }
 .admin-quiet { margin: 0; color: var(--muted); }
-.admin-error { margin: 0; color: #c2185b; font-size: 0.92rem; font-weight: 600; }
-.admin-done { margin: 0; color: #1d7a4c; font-weight: 600; }
+.admin-error { margin: 0; color: #c2185b; font-size: 0.9rem; font-weight: 600; }
+.admin-done { margin: 0; color: #1d7a4c; font-size: 0.9rem; font-weight: 600; }
 .admin-done:empty { display: none; }
+.admin-small { font-size: 0.82rem; }
+.admin-small code { font-size: 0.95em; }
+
+/* Fields, like the star note box. */
 .admin-field { display: grid; gap: 6px; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
-.admin-field em { font-style: normal; font-weight: 500; opacity: 0.8; }
-:is(.admin-field, .admin-link-row) :is(input, textarea, select) { width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
-:is(.admin-field, .admin-link-row) :is(input, textarea, select):focus { outline: none; border-color: var(--ink); }
+.admin-field > span { padding-left: 2px; }
+.admin-field em { font-style: normal; font-weight: 500; opacity: 0.85; }
+:is(.admin-field, .admin-link-row) :is(input, textarea, select) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background-color: rgb(255 255 255 / 0.75);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 520;
+  transition: box-shadow 160ms ease, background-color 160ms ease;
+}
+:is(.admin-field, .admin-link-row) :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+:is(.admin-field, .admin-link-row) :is(input, textarea, select):focus { outline: none; background-color: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+:is(.admin-field, .admin-link-row) :is(input, textarea, select):disabled { opacity: 0.6; }
+.admin-field textarea { line-height: 1.5; resize: vertical; }
+:is(.admin-field, .admin-link-row) select {
+  appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230e1d4a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px;
+}
 .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .admin-wide { grid-column: 1 / -1; }
-.admin-button { justify-self: start; padding: 12px 20px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: inherit; font-weight: 650; }
-.admin-button:disabled { opacity: 0.45; cursor: default; }
-.admin-link { padding: 4px 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.85rem; text-decoration: underline; }
-.admin-drop { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px; border: 2px dashed rgb(14 29 74 / 0.25); border-radius: 16px; background: rgb(255 255 255 / 0.5); transition: border-color 0.2s, background 0.2s; }
+
+/* Buttons: ink for the main action (like a pressed button on the page), solid white for the rest. */
+.admin-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-height: 2.85rem;
+  padding: 0.5rem 1.2rem;
+  border-radius: 0.35rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(14 29 74 / 0.08);
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+.admin-button:active { transform: scale(0.97); }
+.admin-button:disabled { opacity: 0.4; cursor: default; transform: none; }
+:is(.admin-light-button, .admin-beat-actions button, .admin-mini button) {
+  border-radius: 0.35rem;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(14 29 74 / 0.08);
+  transition: transform 160ms ease, background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+:is(.admin-light-button, .admin-beat-actions button, .admin-mini button):active { transform: scale(0.97); }
+:is(.admin-light-button, .admin-beat-actions button, .admin-mini button):is(:disabled, [data-disabled]) { opacity: 0.45; cursor: default; transform: none; }
+@media (hover: hover) and (pointer: fine) {
+  .admin-button:not(:disabled):hover { transform: translateY(-2px); }
+  :is(.admin-light-button:not([data-disabled]), .admin-beat-actions button, .admin-mini button):not(:disabled):hover { transform: translateY(-1px); }
+}
+.admin-light-button { position: relative; display: inline-flex; align-items: center; justify-self: start; min-height: 2.5rem; padding: 0.4rem 1rem; font-size: 0.9rem; cursor: pointer; }
+.admin-light-button:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.admin-light-button input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.admin-link { padding: 4px 6px; color: var(--muted); font-size: 0.85rem; text-decoration: underline; text-underline-offset: 3px; }
+.admin-link:hover { color: var(--ink); }
+
+/* Uploading a beat. */
+.admin-drop { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px; border: 1.5px dashed rgb(14 29 74 / 0.28); border-radius: 0.6rem; background: rgb(255 255 255 / 0.4); transition: border-color 160ms ease, background-color 160ms ease; }
 .admin-drop[data-dragging] { border-color: var(--ink); background: #fff; }
 .admin-drop[data-filled] { border-style: solid; border-color: var(--line); }
 .admin-drop input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.admin-drop-audio { position: relative; display: grid; align-content: center; gap: 4px; min-height: 96px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
-.admin-drop-audio strong { font-size: 1rem; overflow-wrap: anywhere; }
+.admin-drop-audio { position: relative; display: grid; align-content: center; gap: 4px; min-height: 96px; padding: 8px 10px; border-radius: 0.4rem; cursor: pointer; }
+.admin-drop-audio strong { font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
 .admin-drop-audio span { color: var(--muted); font-size: 0.85rem; }
 :is(.admin-drop-audio, .admin-cover-pick):focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 .admin-drop-cover { display: grid; justify-items: center; align-content: start; gap: 4px; }
-.admin-cover-pick { position: relative; display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 12px; background: var(--wash); color: var(--muted); font-size: 0.8rem; line-height: 1.3; text-align: center; cursor: pointer; }
+.admin-cover-pick { position: relative; display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 0.35rem; background: rgb(255 255 255 / 0.6); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 0.8rem; line-height: 1.3; text-align: center; cursor: pointer; }
 .admin-cover-pick img { width: 100%; height: 100%; object-fit: cover; }
+/* The thin progress line, like the player's. */
 .admin-progress { display: grid; gap: 6px; color: var(--muted); font-size: 0.85rem; }
-.admin-progress progress { width: 100%; height: 8px; overflow: hidden; border: 0; border-radius: 999px; background: var(--wash); appearance: none; }
+.admin-progress progress { width: 100%; height: 4px; overflow: hidden; border: 0; border-radius: 999px; background: var(--wash); appearance: none; }
 .admin-progress progress::-webkit-progress-bar { background: var(--wash); }
 .admin-progress progress::-webkit-progress-value { border-radius: 999px; background: var(--ink); }
 .admin-progress progress::-moz-progress-bar { background: var(--ink); }
-.admin-beats { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.admin-beat { display: grid; gap: 10px; padding: 8px; border-radius: 14px; }
-.admin-beat:hover { background: rgb(255 255 255 / 0.6); }
+
+/* Lists of beats and stars, ruled like the beats panel. */
+.admin-beats { display: grid; margin: 0; padding: 0; list-style: none; }
+.admin-beats > li { padding-block: 5px; border-bottom: 1px solid var(--line); }
+.admin-beats > li:last-child { border-bottom: 0; }
+.admin-beat { display: grid; gap: 8px; }
+.admin-beat-row { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 0.35rem; transition: background-color 160ms ease; }
+@media (hover: hover) and (pointer: fine) { .admin-beat .admin-beat-row:hover { background: var(--wash); } }
 .admin-beat[data-hidden] .admin-beat-row > :not(.admin-beat-actions) { opacity: 0.45; }
-.admin-beat-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
-.admin-play { position: relative; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: linear-gradient(135deg, #bfe3f5, #c9c2e8); color: var(--ink); }
+.admin-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background: radial-gradient(circle at 30% 30%, rgb(255 255 255 / 0.9), transparent 42%), linear-gradient(135deg, var(--color-azure), var(--color-sky) 55%, var(--color-lavender));
+}
 .admin-play img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.admin-play span { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgb(255 255 255 / 0.85); }
-.admin-play svg { width: 16px; height: 16px; }
-.admin-beat-text { display: grid; gap: 2px; min-width: 0; }
+.admin-play span { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.88); transition: scale 160ms ease; }
+.admin-play:hover span { scale: 1.08; }
+.admin-play svg { width: 14px; height: 14px; }
+.admin-beat-text { display: grid; gap: 0.15rem; min-width: 0; }
 .admin-beat-text :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-beat-text strong { font-size: 1rem; font-weight: 640; line-height: 1.2; }
 .admin-beat-text span { color: var(--muted); font-size: 0.85rem; }
-.admin-beat-actions { display: flex; gap: 4px; }
-.admin-beat-actions button { padding: 7px 11px; border: 0; border-radius: 999px; background: var(--wash); color: var(--ink); font: inherit; font-size: 0.85rem; white-space: nowrap; }
-.admin-beat-actions button:hover { background: rgb(14 29 74 / 0.12); }
+.admin-beat-actions { display: flex; gap: 6px; }
+.admin-beat-actions button { min-height: 2.1rem; padding: 0.3rem 0.75rem; font-size: 0.85rem; white-space: nowrap; }
 .admin-beat-actions button[data-danger] { background: #c2185b; color: #fff; }
-.admin-beat-actions button:disabled { opacity: 0.5; cursor: default; }
-.admin-edit { padding: 4px 4px 6px 64px; }
+.admin-edit { padding: 4px 8px 8px calc(2.75rem + 20px); }
 .admin-edit-actions { display: flex; align-items: center; gap: 10px; }
-.admin-tabs { display: flex; gap: 4px; justify-self: start; padding: 4px; border-radius: 999px; background: rgb(255 255 255 / 0.5); }
-.admin-tabs button { padding: 8px 16px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 0.92rem; font-weight: 650; }
-.admin-tabs button:hover { color: var(--ink); }
-.admin-tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.admin-panel { display: grid; gap: 16px; }
-.admin-panel[hidden] { display: none; }
-.admin-card-head { display: grid; gap: 4px; }
-.admin-card-head .admin-quiet { font-size: 0.92rem; }
-.admin-field textarea { min-height: 0; line-height: 1.5; resize: vertical; }
-.admin-field select, .admin-link-row select { appearance: none; padding-right: 34px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230e1d4a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 14px; }
-.admin-light-button { position: relative; justify-self: start; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--wash); color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 650; cursor: pointer; }
-.admin-light-button:hover { background: rgb(14 29 74 / 0.12); }
-.admin-light-button:is(:disabled, [data-disabled]) { opacity: 0.5; cursor: default; }
-.admin-light-button:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
-.admin-light-button input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.admin-music-now { padding: 8px; border-radius: 14px; background: rgb(255 255 255 / 0.6); }
+.admin-star-art { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+.admin-star-art svg { width: 2.4rem; height: 2.4rem; }
+.admin-star .admin-beat-text strong { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+
+/* Entry music: the current track sits like the playing row in the beats list. */
+.admin-music-now { background: var(--wash); }
 .admin-music-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
 .admin-music-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 0.85rem; }
+
+/* Links editor. */
 .admin-links { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .admin-link-row { display: grid; grid-template-columns: 26px 9.5rem minmax(0, 1fr) auto; grid-template-areas: "icon kind value actions" ". . note note"; align-items: center; gap: 4px 8px; }
 .admin-link-row select { grid-area: kind; }
 .admin-link-row input { grid-area: value; }
 .admin-link-icon { grid-area: icon; display: grid; place-items: center; color: var(--ink); }
-.admin-link-icon svg { width: 22px; height: 22px; }
-.admin-link-note { grid-area: note; color: var(--muted); font-size: 0.8rem; }
-.admin-mini { grid-area: actions; display: flex; gap: 2px; }
-.admin-mini button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--wash); color: var(--ink); font: inherit; font-size: 1rem; }
-.admin-mini button:hover { background: rgb(14 29 74 / 0.12); }
-.admin-mini button:disabled { opacity: 0.35; cursor: default; }
-.admin-save-bar { position: sticky; bottom: 14px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px; border-radius: 28px; background: rgb(255 255 255 / 0.86); box-shadow: var(--soft-shadow); backdrop-filter: blur(18px) saturate(1.2); }
+.admin-link-icon svg { width: 21px; height: 21px; }
+.admin-link-note { grid-area: note; padding-left: 2px; color: var(--muted); font-size: 0.8rem; }
+.admin-mini { grid-area: actions; display: flex; gap: 4px; }
+.admin-mini button { width: 2.1rem; height: 2.1rem; padding: 0; font-size: 0.95rem; }
+
+/* Saving the site text: floats over the form only while there's something to save. */
+.admin-save-bar { position: sticky; bottom: 14px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px; border-radius: 14px; background: rgb(255 255 255 / 0.72); box-shadow: var(--soft-shadow); backdrop-filter: blur(18px) saturate(1.2); }
+.admin-save-bar:not([data-dirty]) { position: static; padding: 0 2px; background: none; box-shadow: none; backdrop-filter: none; }
 .admin-save-bar p { margin: 0; }
-/* Only floats over the form while there's something to save. */
-.admin-save-bar:not([data-dirty]) { position: static; padding: 0; background: none; box-shadow: none; backdrop-filter: none; }
 .admin-save-bar p:empty { display: none; }
 .admin-start-over { justify-self: center; }
-.admin-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.admin-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.admin-small { font-size: 0.82rem; }
-.admin-small code { font-size: 0.95em; }
-.admin-star-art { display: grid; place-items: center; width: 52px; height: 52px; }
-.admin-star-art svg { width: 42px; height: 42px; }
-.admin-star .admin-beat-text strong { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
-.admin-tabs { max-width: 100%; overflow-x: auto; }
+
 @media (max-width: 560px) {
+  .admin-top { padding-inline: 16px; }
+  .admin-main { padding-inline: 16px; }
+  .admin-tab { padding-inline: 0.8rem; }
+  .admin-card { padding: 18px 14px 20px; }
+  .admin-grid { grid-template-columns: 1fr; }
   .admin-drop { grid-template-columns: 1fr; }
   .admin-drop-cover { grid-auto-flow: column; justify-content: start; align-items: end; }
-  .admin-beat-row { grid-template-columns: 44px minmax(0, 1fr); }
-  .admin-play { width: 44px; height: 44px; }
-  .admin-star-art { width: 44px; height: 44px; }
-  .admin-star-art svg { width: 36px; height: 36px; }
-  .admin-tabs button { padding: 8px 13px; }
-  .admin-beat-actions { grid-column: 1 / -1; padding-left: 56px; }
-  .admin-edit { padding-left: 4px; }
+  .admin-beat-row { grid-template-columns: 2.75rem minmax(0, 1fr); }
+  .admin-beat-actions { grid-column: 1 / -1; padding-left: calc(2.75rem + 12px); }
+  .admin-edit { padding-left: 8px; }
   .admin-music-pick { grid-template-columns: 1fr; }
   .admin-music-pick .admin-button { justify-self: start; }
   .admin-link-row { grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-areas: "icon kind actions" "value value value" "note note note"; }

@@ -5,8 +5,10 @@ import { audioTypes, checkUpload, coverTypes, KEY_MAX, parseBeatDetails, TITLE_M
 import { newPasswordProblem, PASSWORD_MIN } from "@/data/password";
 import { defaultContent, limits, linkKindNames, linkKinds, parseSiteContent, type LinkKind, type SiteContent, type SiteLink } from "@/data/site";
 import { STARS_SHOWN, type AdminStar } from "@/data/stars";
-import { LinkIcon, PlayIcon } from "@/components/icons";
-import { StarArt, StarDefs } from "@/components/star-art";
+import { ExternalIcon, LinkIcon, PlayIcon, SketchFilters } from "@/components/icons";
+import { LiquidSky } from "@/components/liquid-sky";
+import { StarArt } from "@/components/star-art";
+import { Wordmark } from "@/components/wordmark";
 
 /**
  * afkxn's admin page: sign in with the admin password, upload beats (audio plus optional
@@ -84,7 +86,10 @@ const titleFrom = (name: string) => name.replace(/\.[^.]+$/, "").replace(/[_]+/g
 const tabs = { beats: "beats", site: "site", stars: "stars", password: "password" } as const;
 type Tab = keyof typeof tabs;
 
-export function Admin() {
+// No music plays in admin, so the sky moves without it.
+const silence = () => 0;
+
+export function Admin({ name }: { name: string }) {
   const [state, setState] = useState<"loading" | "signed-out" | "signed-in">("loading");
   const [problem, setProblem] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("beats");
@@ -92,6 +97,17 @@ export function Admin() {
   const [listError, setListError] = useState("");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsError, setSettingsError] = useState("");
+  // Signing in sends a ripple through the sky from where the click landed, like entering the site.
+  const [ripple, setRipple] = useState<{ x: number; y: number } | null>(null);
+  const lastPress = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const press = (event: PointerEvent) => {
+      lastPress.current = { x: event.clientX, y: event.clientY };
+    };
+    window.addEventListener("pointerdown", press, { passive: true });
+    return () => window.removeEventListener("pointerdown", press);
+  }, []);
 
   async function loadSettings() {
     try {
@@ -140,24 +156,33 @@ export function Admin() {
   }
 
   return <div className="admin">
-    {/* The hatching every star drawing uses. */}
-    <svg className="admin-defs" aria-hidden="true" focusable="false"><defs><StarDefs /></defs></svg>
+    <SketchFilters />
+    <LiquidSky entered ripple={ripple} readLevel={silence} />
     <header className="admin-top">
-      <a href="/" className="admin-brand">afkxn <span>admin</span></a>
-      {state === "signed-in" && <nav className="admin-top-links">
-        <a href="/" target="_blank" rel="noreferrer">view site</a>
-        <button type="button" onClick={() => void signOut()}>sign out</button>
+      <a href="/" className="admin-brand">
+        <span className="visually-hidden">{name} admin, back to the site</span>
+        <Wordmark text={name} />
+        <span className="admin-tag" aria-hidden="true">admin</span>
+      </a>
+      {state === "signed-in" && <nav className="admin-top-links" aria-label="account">
+        <a className="glass-link" href="/" target="_blank" rel="noreferrer">
+          view site
+          <span className="glass-link-arrow" aria-hidden="true"><ExternalIcon /><ExternalIcon /></span>
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
+        <button type="button" className="glass-link" onClick={() => void signOut()}>sign out</button>
       </nav>}
     </header>
 
     <main className="admin-main">
       {state === "loading" && <p className="admin-quiet">loading…</p>}
       {state === "signed-out" && <SignIn problem={problem} onSignedIn={() => {
+        setRipple(lastPress.current ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
         setState("signed-in");
         loadAll();
       }} />}
       {state === "signed-in" && <nav className="admin-tabs" aria-label="what to change">
-        {(Object.keys(tabs) as Tab[]).map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>{tabs[name]}</button>)}
+        {(Object.keys(tabs) as Tab[]).map(each => <button key={each} type="button" className="glass-link admin-tab" aria-pressed={tab === each} onClick={() => setTab(each)}>{tabs[each]}</button>)}
       </nav>}
       {/* Every tab stays mounted while signed in, so switching tabs keeps unsaved edits. */}
       {state === "signed-in" && <div className="admin-panel" hidden={tab !== "site"}>
