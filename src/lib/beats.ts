@@ -12,7 +12,7 @@ import { entryMusicPath } from "@/lib/site-settings";
  */
 
 const BUCKET = "beats";
-const columns = "id,title,audio_path,cover_path,bpm,key,duration_seconds,tags,published,created_at";
+const columns = "id,title,audio_path,cover_path,bpm,key,duration_seconds,tags,collaborators,notes,published,created_at";
 
 type Row = {
   id: string;
@@ -23,6 +23,8 @@ type Row = {
   key: string | null;
   duration_seconds: number | null;
   tags: string[];
+  collaborators: string[];
+  notes: string | null;
   published: boolean;
   created_at: string;
 };
@@ -37,6 +39,8 @@ function toBeat(row: Row): Beat {
     key: row.key ?? undefined,
     durationSeconds: row.duration_seconds ?? undefined,
     tags: row.tags.length ? row.tags : undefined,
+    collaborators: row.collaborators.length ? row.collaborators : undefined,
+    notes: row.notes ?? undefined,
   };
 }
 
@@ -97,6 +101,8 @@ export async function createBeat(details: BeatDetails, audioPath: unknown, cover
       key: details.key,
       duration_seconds: details.durationSeconds,
       tags: details.tags,
+      collaborators: details.collaborators,
+      notes: details.notes,
     }),
   });
   refreshSite();
@@ -109,6 +115,8 @@ export async function updateBeat(id: string, changes: Partial<BeatDetails> & { p
   if (changes.bpm !== undefined) body.bpm = changes.bpm;
   if (changes.key !== undefined) body.key = changes.key;
   if (changes.tags !== undefined) body.tags = changes.tags;
+  if (changes.collaborators !== undefined) body.collaborators = changes.collaborators;
+  if (changes.notes !== undefined) body.notes = changes.notes;
   if (changes.published !== undefined) body.published = changes.published;
   const [row] = await rows(`?id=eq.${encodeURIComponent(id)}&select=${columns}`, {
     method: "PATCH",

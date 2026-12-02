@@ -23,8 +23,8 @@ export async function PATCH(request: Request, { params }: Context) {
   if ("title" in input) {
     const parsed = parseBeatDetails(input);
     if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
-    const { title, bpm, key, tags } = parsed.details;
-    Object.assign(changes, { title, bpm, key, tags });
+    const { title, bpm, key, tags, collaborators, notes } = parsed.details;
+    Object.assign(changes, { title, bpm, key, tags, collaborators, notes });
   }
   if (!Object.keys(changes).length) return Response.json({ error: "nothing to change" }, { status: 400 });
 

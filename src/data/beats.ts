@@ -10,6 +10,10 @@ export type Beat = {
   /** Optional square cover art. Without one, the row shows a soft gradient. */
   coverUrl?: string;
   tags?: string[];
+  /** Who made it with afkxn, shown with the beat. */
+  collaborators?: string[];
+  /** Anything else about it, in afkxn's words (how it was made, detune amounts, what it's for). Line breaks kept. */
+  notes?: string;
 };
 
 /** What the admin page sees: every beat, including hidden ones. */
@@ -27,6 +31,9 @@ export const TITLE_MAX = 60;
 export const KEY_MAX = 20;
 export const TAGS_MAX = 4;
 export const TAG_MAX = 16;
+export const COLLABORATORS_MAX = 6;
+export const COLLABORATOR_MAX = 40;
+export const NOTES_MAX = 500;
 export const AUDIO_MAX_BYTES = 50 * 1024 * 1024;
 export const COVER_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -66,16 +73,31 @@ export function checkUpload(kind: UploadKind, type: unknown, size: unknown): str
   return null;
 }
 
-export type BeatDetails = { title: string; bpm: number | null; key: string | null; tags: string[]; durationSeconds: number | null };
+export type BeatDetails = {
+  title: string;
+  bpm: number | null;
+  key: string | null;
+  tags: string[];
+  collaborators: string[];
+  notes: string | null;
+  durationSeconds: number | null;
+};
 
 const clean = (value: unknown) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "");
+// Like clean, but keeps line breaks (at most one blank line in a row).
+const cleanLines = (value: unknown) => (typeof value === "string"
+  ? value.replace(/\r\n?/g, "\n").split("\n").map(clean).join("\n").replace(/\n{3,}/g, "\n\n").trim()
+  : "");
 
-/** Checks the title, bpm, key and tags typed on the admin page. */
+/** Checks the title, bpm, key, tags, collaborators and notes typed on the admin page. */
 export function parseBeatDetails(input: Record<string, unknown>): { details: BeatDetails } | { error: string } {
   const title = clean(input.title);
   const key = clean(input.key);
   const tagList = Array.isArray(input.tags) ? input.tags : clean(input.tags).split(",");
   const tags = [...new Set(tagList.map(clean).map(tag => tag.toLowerCase()).filter(Boolean))];
+  const nameList = Array.isArray(input.collaborators) ? input.collaborators : clean(input.collaborators).split(",");
+  const collaborators = nameList.map(clean).filter((name, i, all) => name && all.findIndex(other => other.toLowerCase() === name.toLowerCase()) === i);
+  const notes = cleanLines(input.notes);
   const bpm = input.bpm === "" || input.bpm == null ? null : Number(input.bpm);
   const duration = input.durationSeconds == null ? null : Math.round(Number(input.durationSeconds));
   if (!title) return { error: "give the beat a title" };
@@ -84,6 +106,9 @@ export function parseBeatDetails(input: Record<string, unknown>): { details: Bea
   if ([...key].length > KEY_MAX) return { error: `the key can be ${KEY_MAX} characters at most` };
   if (tags.length > TAGS_MAX) return { error: `${TAGS_MAX} tags at most` };
   if (tags.some(tag => [...tag].length > TAG_MAX)) return { error: `tags can be ${TAG_MAX} characters each` };
+  if (collaborators.length > COLLABORATORS_MAX) return { error: `${COLLABORATORS_MAX} collaborators at most` };
+  if (collaborators.some(name => [...name].length > COLLABORATOR_MAX)) return { error: `names can be ${COLLABORATOR_MAX} characters each` };
+  if ([...notes].length > NOTES_MAX) return { error: `notes can be ${NOTES_MAX} characters at most` };
   if (duration !== null && !(duration >= 1 && duration <= 1200)) return { error: "beats can be up to 20 minutes long" };
-  return { details: { title, bpm, key: key || null, tags, durationSeconds: duration } };
+  return { details: { title, bpm, key: key || null, tags, collaborators, notes: notes || null, durationSeconds: duration } };
 }

@@ -21,6 +21,9 @@ function Cover({ beat }: { beat: Beat }) {
   return <span className="beat-cover beat-cover-blank" style={{ "--tilt": `${120 + n * 120}deg`, "--spot": `${25 + n * 50}%` } as CSSProperties} aria-hidden="true" />;
 }
 
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** The beat list. The beat in the player opens its credits and notes under it, if it has any. */
 export function BeatsPanel({ title = "beats", onClose }: { title?: string; onClose?: () => void }) {
   const player = usePlayer();
   const { beats } = player;
@@ -36,7 +39,7 @@ export function BeatsPanel({ title = "beats", onClose }: { title?: string; onClo
       {beats.map((beat, index) => {
         const current = player.current?.id === beat.id;
         const playing = current && player.playing;
-        const meta = [beat.bpm ? `${beat.bpm} bpm` : "", beat.key ?? "", ...(beat.tags ?? [])].filter(Boolean).join(" · ");
+        const meta = [beat.bpm ? `${beat.bpm} bpm` : "", beat.key ?? "", beat.collaborators ? `with ${beat.collaborators.join(", ")}` : "", ...(beat.tags ?? [])].filter(Boolean).join(" · ");
         return <li key={beat.id} style={{ "--i": index } as CSSProperties}>
           <button
             type="button"
@@ -54,6 +57,12 @@ export function BeatsPanel({ title = "beats", onClose }: { title?: string; onClo
             <span className="beat-time">{formatTime(beat.durationSeconds)}</span>
             <span className="beat-state" aria-hidden="true">{playing ? "pause" : "play"}</span>
           </button>
+          {(beat.notes || beat.collaborators) && <div className="beat-details" data-open={current ? "" : undefined} aria-hidden={!current}>
+            <div>
+              {beat.collaborators && <p className="beat-with">made with {list.format(beat.collaborators)}</p>}
+              {beat.notes && <p className="beat-notes">{beat.notes}</p>}
+            </div>
+          </div>}
         </li>;
       })}
       {beats.length === 0 && <li className="beats-empty">beats coming soon</li>}

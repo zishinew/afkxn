@@ -375,6 +375,15 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .beat-state { font-size: 0.85rem; font-weight: 650; color: var(--muted); text-align: center; }
 .beat-row[data-current] .beat-state { color: var(--ink); }
 .beats-empty { padding: 24px 8px; text-align: center; color: var(--muted); }
+/* A beat's credits and notes, opened under it while it's the one in the player. Lined up with its title. */
+.beat-details { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 420ms var(--ease-slide), opacity 300ms ease; }
+.beat-details[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.beat-details > div { min-height: 0; overflow: hidden; padding-left: calc(8px + 2.75rem + 12px); padding-right: 8px; }
+.beat-details p { margin: 0; font-size: 0.85rem; line-height: 1.45; overflow-wrap: anywhere; }
+.beat-with { padding: 6px 0 8px; font-weight: 600; color: var(--ink); }
+.beat-notes { padding: 6px 0 8px; white-space: pre-line; color: rgb(14 29 74 / 0.78); }
+.beat-with:has(+ .beat-notes) { padding-bottom: 0; }
+.beat-with + .beat-notes { padding-top: 2px; }
 
 /*
  * Speed lines: tapered ink strokes, like the motion lines in a cartoon, with the same
@@ -849,6 +858,7 @@ html[data-placing] :is(.stage, .topbar, .hero, .sky, .sky-canvas) { cursor: none
   .playbar-info { flex: 1 1 0; }
   .progress { flex: 1 1 0; }
   .beat-row { grid-template-columns: auto minmax(0, 1fr) 2.4rem 2.6rem; gap: 10px; }
+  .beat-details > div { padding-left: calc(8px + 2.75rem + 10px); }
 }
 
 /* ---------- Admin (/admin) ---------- */
@@ -1028,6 +1038,7 @@ html[data-placing] :is(.stage, .topbar, .hero, .sky, .sky-canvas) { cursor: none
 .admin-beat-text :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-beat-text strong { font-size: 1rem; font-weight: 640; line-height: 1.2; }
 .admin-beat-text span { color: var(--muted); font-size: 0.85rem; }
+.admin-beat-text .admin-beat-notes { font-style: italic; }
 .admin-beat-actions { display: flex; gap: 6px; }
 .admin-beat-actions button { min-height: 2.1rem; padding: 0.3rem 0.75rem; font-size: 0.85rem; white-space: nowrap; }
 .admin-beat-actions button[data-danger] { background: #c2185b; color: #fff; }

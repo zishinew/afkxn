@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type InputHTMLAttributes } from "react";
-import { AUDIO_MAX_BYTES, audioTypes, checkUpload, coverTypes, KEY_MAX, parseBeatDetails, TITLE_MAX, type AdminBeat, type UploadKind } from "@/data/beats";
+import { AUDIO_MAX_BYTES, audioTypes, checkUpload, COLLABORATORS_MAX, coverTypes, KEY_MAX, NOTES_MAX, parseBeatDetails, TITLE_MAX, type AdminBeat, type UploadKind } from "@/data/beats";
 import { newPasswordProblem, PASSWORD_MIN } from "@/data/password";
 import { defaultContent, limits, linkKindNames, linkKinds, parseSiteContent, type LinkKind, type SiteContent, type SiteLink } from "@/data/site";
 import { STARS_SHOWN, type AdminStar } from "@/data/stars";
@@ -286,6 +286,8 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
   const [bpm, setBpm] = useState("");
   const [key, setKey] = useState("");
   const [tags, setTags] = useState("");
+  const [collaborators, setCollaborators] = useState("");
+  const [notes, setNotes] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -341,6 +343,8 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
     setBpm("");
     setKey("");
     setTags("");
+    setCollaborators("");
+    setNotes("");
     if (audioInput.current) audioInput.current.value = "";
   }
 
@@ -355,7 +359,7 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!audio) return setError("pick the beat's audio file first");
-    const parsed = parseBeatDetails({ title, bpm, key, tags, durationSeconds: duration });
+    const parsed = parseBeatDetails({ title, bpm, key, tags, collaborators, notes, durationSeconds: duration });
     if ("error" in parsed) return setError(parsed.error);
     setError("");
     setDone("");
@@ -431,6 +435,11 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
         <span>tags <em>comma between each, up to 4</em></span>
         <input value={tags} onChange={event => setTags(event.target.value)} placeholder="dark, plugg" disabled={busy} />
       </label>
+      <label className="admin-field admin-wide">
+        <span>made with <em>optional · comma between each, up to {COLLABORATORS_MAX}</em></span>
+        <input value={collaborators} onChange={event => setCollaborators(event.target.value)} placeholder="ziova, prod.heal" disabled={busy} />
+      </label>
+      <NotesField value={notes} onChange={setNotes} disabled={busy} />
     </div>
 
     {progress !== null && <div className="admin-progress">
@@ -443,6 +452,15 @@ function Uploader({ onAdded, onSignedOut }: { onAdded: (beat: AdminBeat) => void
       {progress !== null ? "uploading…" : saving ? "saving…" : "upload beat"}
     </button>
   </form>;
+}
+
+/** Notes about a beat, with how much room is left once it's nearly full. */
+function NotesField({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+  const left = NOTES_MAX - [...value].length;
+  return <label className="admin-field admin-wide">
+    <span>notes <em>optional · shown under the beat while it plays{left <= 100 ? ` · ${left} left` : ""}</em></span>
+    <textarea value={value} onChange={event => onChange(event.target.value)} rows={3} maxLength={NOTES_MAX} placeholder="detune 0.3 on the lead, 808 tuned to F#, made in one night…" disabled={disabled} />
+  </label>;
 }
 
 /** One small player for the whole page, so only one track plays at a time. */
@@ -463,7 +481,14 @@ function BeatRow({ beat, onChange, onDelete, onSignedOut }: { beat: AdminBeat; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
-  const [draft, setDraft] = useState({ title: beat.title, bpm: beat.bpm ? String(beat.bpm) : "", key: beat.key ?? "", tags: (beat.tags ?? []).join(", ") });
+  const [draft, setDraft] = useState({
+    title: beat.title,
+    bpm: beat.bpm ? String(beat.bpm) : "",
+    key: beat.key ?? "",
+    tags: (beat.tags ?? []).join(", "),
+    collaborators: (beat.collaborators ?? []).join(", "),
+    notes: beat.notes ?? "",
+  });
 
   useEffect(() => {
     if (!confirming) return;
@@ -510,7 +535,7 @@ function BeatRow({ beat, onChange, onDelete, onSignedOut }: { beat: AdminBeat; o
     playPreview(beat.audioUrl, setPlaying, () => setError("couldn't play that file"));
   }
 
-  const meta = [formatTime(beat.durationSeconds), beat.bpm ? `${beat.bpm} bpm` : "", beat.key ?? "", ...(beat.tags ?? [])].filter(Boolean).join(" · ");
+  const meta = [formatTime(beat.durationSeconds), beat.bpm ? `${beat.bpm} bpm` : "", beat.key ?? "", beat.collaborators ? `with ${beat.collaborators.join(", ")}` : "", ...(beat.tags ?? [])].filter(Boolean).join(" · ");
 
   return <li className="admin-beat" data-hidden={beat.published ? undefined : ""}>
     <div className="admin-beat-row">
@@ -521,6 +546,7 @@ function BeatRow({ beat, onChange, onDelete, onSignedOut }: { beat: AdminBeat; o
       <div className="admin-beat-text">
         <strong>{beat.title}</strong>
         <span>{meta || "no details"}{beat.published ? "" : " · hidden"}</span>
+        {beat.notes && <span className="admin-beat-notes">{beat.notes}</span>}
       </div>
       <div className="admin-beat-actions">
         <button type="button" onClick={() => void toggle()} disabled={busy}>{beat.published ? "hide" : "show"}</button>
@@ -533,6 +559,8 @@ function BeatRow({ beat, onChange, onDelete, onSignedOut }: { beat: AdminBeat; o
       <label className="admin-field"><span>bpm</span><input value={draft.bpm} inputMode="numeric" maxLength={3} onChange={event => setDraft({ ...draft, bpm: event.target.value.replace(/\D/g, "") })} /></label>
       <label className="admin-field"><span>key</span><input value={draft.key} maxLength={KEY_MAX} onChange={event => setDraft({ ...draft, key: event.target.value })} /></label>
       <label className="admin-field admin-wide"><span>tags</span><input value={draft.tags} onChange={event => setDraft({ ...draft, tags: event.target.value })} /></label>
+      <label className="admin-field admin-wide"><span>made with <em>comma between each</em></span><input value={draft.collaborators} onChange={event => setDraft({ ...draft, collaborators: event.target.value })} /></label>
+      <NotesField value={draft.notes} onChange={notes => setDraft({ ...draft, notes })} />
       <div className="admin-edit-actions admin-wide">
         <button type="submit" className="admin-button" disabled={busy}>save</button>
         <button type="button" className="admin-link" onClick={() => setEditing(false)}>cancel</button>

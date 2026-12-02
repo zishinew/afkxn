@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "src/components/liquid-sky.tsx": {
-    "mtime": 1796005372.7245543,
-    "seen": 1796075565.0106308,
-    "ast_hash": "6a2925620e353593b4fa709e3c75fd4f",
+    "mtime": 1796172930.937045,
+    "seen": 1796173020.7217898,
+    "ast_hash": "dc310914423f2329cff63d55654eaa0c",
     "semantic_hash": ""
   },
   "src/components/player-bar.tsx": {
@@ -66,15 +66,15 @@
     "semantic_hash": "c7a0df9dde7428c85cf7f4ed76f0826e"
   },
   "src/components/player.tsx": {
-    "mtime": 1796157310.2037108,
-    "seen": 1796157468.792004,
-    "ast_hash": "f777764ba8d3f5d1f52943b96b7f2e0d",
+    "mtime": 1796172940.4978921,
+    "seen": 1796173020.721806,
+    "ast_hash": "dfb98b73c3341b5e62bedc8c31385c40",
     "semantic_hash": ""
   },
   "src/components/site.tsx": {
-    "mtime": 1796157112.7769516,
-    "seen": 1796157468.792005,
-    "ast_hash": "4095a936bf0729ad1d3fa65565af7f7a",
+    "mtime": 1796157821.356416,
+    "seen": 1796173020.721806,
+    "ast_hash": "8d155f9833e8a223fc5e0e33d16d9602",
     "semantic_hash": ""
   },
   "src/data/beats.ts": {
@@ -102,9 +102,9 @@
     "semantic_hash": "dda3c17f94effda602abacb2c64b3b5a"
   },
   "README.md": {
-    "mtime": 1796157467.6129427,
-    "seen": 1796157468.7922492,
-    "ast_hash": "4204b1ca7b7607a43380ee868f85549f",
+    "mtime": 1796173018.8729382,
+    "seen": 1796173020.722077,
+    "ast_hash": "3e6247066e5e19fea19654fb03329b3c",
     "semantic_hash": ""
   },
   "public/afkxn.webp": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "src/components/admin.tsx": {
-    "mtime": 1796157171.0242937,
-    "seen": 1796157468.7919302,
-    "ast_hash": "88bfa73cefe499817020b04eda338dbe",
+    "mtime": 1796157823.4974709,
+    "seen": 1796173020.721743,
+    "ast_hash": "8759e8f3f05a390e7948fba0e9c14c50",
     "semantic_hash": ""
   },
   "src/lib/admin-auth.ts": {
@@ -270,9 +270,21 @@
     "semantic_hash": ""
   },
   "src/lib/use-visualizer.ts": {
-    "mtime": 1796157310.204052,
-    "seen": 1796157468.792237,
-    "ast_hash": "4c1ab713f08f42786da034081bc15b2f",
+    "mtime": 1796157821.3082476,
+    "seen": 1796173020.7220638,
+    "ast_hash": "4e40d67c91cd10898cf779d2ba91924a",
+    "semantic_hash": ""
+  },
+  "public/sky-landscape.webp": {
+    "mtime": 1796172848.7333968,
+    "seen": 1796173020.722091,
+    "ast_hash": "72d0ae577a23d9d8ca94ad26af539852",
+    "semantic_hash": ""
+  },
+  "public/sky-portrait.webp": {
+    "mtime": 1796172848.7307982,
+    "seen": 1796173020.722092,
+    "ast_hash": "355aa02f1a65572868abed8bd76fc297",
     "semantic_hash": ""
   },
   "package-lock.json": {

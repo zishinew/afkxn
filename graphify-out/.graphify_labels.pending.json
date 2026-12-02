@@ -1,21 +1,10 @@
 {
   "2": "site.tsx",
-  "4": "Admin",
   "5": "stars.tsx",
   "6": "lib/beats.ts",
   "7": "app/page.tsx",
   "10": "star-store.ts",
   "11": "admin-auth.ts",
-  "12": "icons.tsx",
-  "13": "admin.tsx",
-  "14": "Uploader",
-  "15": "stars.ts",
-  "16": "admin.tsx",
-  "17": "SiteEditor",
-  "18": "useStarGarden",
-  "19": "liquid-sky.tsx",
-  "20": "Wordmark",
-  "21": "EntryMusicCard",
-  "22": "StarRow",
-  "23": "avatar.tsx"
+  "14": "admin.tsx",
+  "19": "liquid-sky.tsx"
 }
