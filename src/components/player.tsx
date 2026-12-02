@@ -219,7 +219,7 @@ export function PlayerProvider({ beats, music, children }: { beats: Beat[]; musi
     // A held 808 settles between hits instead of holding the level up. Tuned against afkxn's beats.
     BANDS.forEach(([from, to], b) => {
       let sum = 0;
-      for (let i = from; i <= to; i++) sum += Math.max(bins[i], -100);
+      for (let i = from; i <= to; i++) sum += Number.isFinite(bins[i]) ? Math.max(bins[i], -100) : -100;
       // Decibels (-100 to 0) on a 0 to 255 scale.
       const value = (sum / (to - from + 1) + 100) * 2.55;
       state.peak[b] = value > state.peak[b] ? value : state.peak[b] + (value - state.peak[b]) * ease(0.5);

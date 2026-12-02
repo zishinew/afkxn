@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /*
   LiquidSky — the whole background in one fragment shader.
@@ -13,6 +13,12 @@ import { useEffect, useRef } from "react";
   and settles back, and the stars bump with it), the bass stirs the swirl, the mids
   deepen the blue a touch, it flows a little faster when the track is loud, and each
   star swells softly with its own part of the sound. No flashes: the colours stay put.
+
+  The sky never leaves the page blank. Under the canvas sits a still of it (a picture in
+  public/ until the live sky has drawn, then a copy of the live one, refreshed every few
+  seconds). The canvas hides whenever it can't show the sky (no WebGL, the phone took the
+  GPU, something drew wrong), so the still shows, and a new canvas takes over if the GPU
+  doesn't come back. The pictures in public/ are this shader at rest: re-render them if it changes.
 */
 
 const vertexSource = "attribute vec2 position; void main() { gl_Position = vec4(position, 0.0, 1.0); }";
@@ -188,6 +194,42 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
   return shader;
 }
 
+/** Where the sky is, kept outside the canvas so a fresh canvas carries on from the same spot. */
+type Motion = {
+  time: number;
+  enter: number;
+  bands: number[];
+  energy: number;
+  flow: number;
+  kicks: number[];
+  kickCount: number;
+  armed: boolean;
+  mouse: { x: number; y: number; tx: number; ty: number };
+  rippleKey: object | null;
+  rippleAt: { x: number; y: number; t: number };
+};
+
+const freshMotion = (entered: boolean): Motion => ({
+  time: 0, enter: entered ? 1 : 0, bands: [0, 0, 0, 0], energy: 0, flow: 0, kicks: [-10, -10, -10, -10], kickCount: 0, armed: true,
+  mouse: { x: 0, y: 0, tx: 0, ty: 0 }, rippleKey: null, rippleAt: { x: 0, y: 0, t: -10 },
+});
+
+// The music's part of the motion, back to quiet. Used when bad numbers got in.
+function settle(m: Motion) {
+  if (!Number.isFinite(m.time)) m.time = 0;
+  m.bands.fill(0);
+  m.energy = 0;
+  m.flow = m.time;
+  m.kicks.fill(-10);
+  m.armed = true;
+  m.mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+}
+
+// Spots checked on the canvas. The sky is never pure black or pure white at all of them,
+// so if it is, the canvas isn't showing the sky.
+const SPOTS = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
+const flat = (r: number, g: number, b: number) => Math.max(r, g, b) <= 3 || Math.min(r, g, b) >= 252;
+
 export function LiquidSky({ entered, ripple, readBands }: {
   entered: boolean;
   /** Where the entering click landed, or a star was placed or clicked, in client pixels. */
@@ -195,20 +237,29 @@ export function LiquidSky({ entered, ripple, readBands }: {
   /** The player's readBands; leave it out where nothing plays, and the sky just drifts. */
   readBands?: (now: number) => Float32Array;
 }) {
+  const sky = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({ entered, ripple, readBands });
   state.current = { entered, ripple, readBands };
+  const motion = useRef<Motion | null>(null);
+  // A new canvas gets a new GPU context. Bumped when the old canvas's is gone for good.
+  const [generation, setGeneration] = useState(0);
+  const swaps = useRef<number[]>([]);
+  const still = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (still.current) URL.revokeObjectURL(still.current);
+  }, []);
 
   useEffect(() => {
     const element = canvas.current;
-    if (!element) return;
-    const gl = element.getContext("webgl", { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: "high-performance" });
+    const root = sky.current;
+    if (!element || !root) return;
+    const gl = element.getContext("webgl", { antialias: false, alpha: false, premultipliedAlpha: false });
     if (!gl) return;
 
-    // Everything that lives on the GPU. Phones take it away now and then (switching apps,
-    // locking the screen, running low on memory). Then the canvas hides, so the plain
-    // gradient behind it shows instead of a black screen, and the sky is built again when
-    // the phone hands the GPU back.
+    // Everything that lives on the GPU, which phones take away now and then (switching
+    // apps, locking the screen, running low on memory). See `lose` for what happens then.
     const build = () => {
       const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
       const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
@@ -256,115 +307,210 @@ export function LiquidSky({ entered, ripple, readBands }: {
     const observer = new ResizeObserver(resize);
     observer.observe(element);
 
+    const m = (motion.current ??= freshMotion(state.current.entered));
+
     // The pointer, eased so the stirring trails behind it.
-    const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     const toUv = (clientX: number, clientY: number) => {
       const rect = element.getBoundingClientRect();
       return { x: (clientX - rect.left - rect.width / 2) / rect.height, y: -(clientY - rect.top - rect.height / 2) / rect.height };
     };
     const move = (event: PointerEvent) => {
       const point = toUv(event.clientX, event.clientY);
-      mouse.tx = point.x;
-      mouse.ty = point.y;
+      m.mouse.tx = point.x;
+      m.mouse.ty = point.y;
     };
     window.addEventListener("pointermove", move, { passive: true });
-
-    let frame = 0;
-    let time = 0;
-    let last = performance.now();
-    let enter = state.current.entered ? 1 : 0;
-    let rippleKey: object | null = null;
-    let rippleAt = { x: 0, y: 0, t: -10 };
 
     // The music, eased per band: the kick quick, everything else slow, so nothing flickers.
     // Kicks are counted when the low end jumps, and each one thumps the sky. People who ask
     // for less motion get a gentler version with no thumps.
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const bands = [0, 0, 0, 0];
     const speeds = [[20, 5], [6, 2], [5, 2], [6, 2]];
-    let energy = 0;
-    let flow = 0;
-    const kicks = [-10, -10, -10, -10];
-    let kickCount = 0;
-    let armed = true;
     const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
-    const draw = (now: number) => {
-      if (!scene || gl.isContextLost()) {
-        element.dataset.lost = "";
-        frame = 0;
-        return;
-      }
-      const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
-      last = now;
+    const advance = (now: number, dt: number) => {
       const { entered: isIn, ripple: hit, readBands: read } = state.current;
-      const speed = 0.55 + enter * 0.45;
-      time += dt * speed;
-      enter += ((isIn ? 1 : 0) - enter) * Math.min(dt * 1.6, 1);
+      const speed = 0.55 + m.enter * 0.45;
+      m.time += dt * speed;
+      m.enter += ((isIn ? 1 : 0) - m.enter) * Math.min(dt * 1.6, 1);
       const levels = isIn && read ? read(now) : null;
-      const goals = levels ? [levels[0], levels[1], levels[2], Math.max(levels[3], levels[4])] : [0, 0, 0, 0];
+      const goals = (levels ? [levels[0], levels[1], levels[2], Math.max(levels[3], levels[4])] : [0, 0, 0, 0]).map(goal => (Number.isFinite(goal) ? goal : 0));
       goals.forEach((goal, i) => {
         const [up, down] = speeds[i];
-        bands[i] += (goal * (calm ? 0.35 : 1) - bands[i]) * ease(goal > bands[i] ? up : down, dt);
+        m.bands[i] += (goal * (calm ? 0.35 : 1) - m.bands[i]) * ease(goal > m.bands[i] ? up : down, dt);
       });
       const loudness = (goals[0] + goals[1] + goals[2] + goals[3]) / 4;
-      energy += (loudness - energy) * ease(loudness > energy ? 2 : 1, dt);
-      flow += dt * speed * (1 + energy * (calm ? 0.3 : 0.6));
-      if (armed && goals[0] > 0.55 && time - kicks[(kickCount + 3) % 4] > 0.25) {
-        if (!calm) kicks[kickCount++ % 4] = time;
-        armed = false;
+      m.energy += (loudness - m.energy) * ease(loudness > m.energy ? 2 : 1, dt);
+      m.flow += dt * speed * (1 + m.energy * (calm ? 0.3 : 0.6));
+      if (m.armed && goals[0] > 0.55 && m.time - m.kicks[(m.kickCount + 3) % 4] > 0.25) {
+        if (!calm) m.kicks[m.kickCount++ % 4] = m.time;
+        m.armed = false;
       } else if (goals[0] < 0.3) {
-        armed = true;
+        m.armed = true;
       }
-      mouse.x += (mouse.tx - mouse.x) * Math.min(dt * 3, 1);
-      mouse.y += (mouse.ty - mouse.y) * Math.min(dt * 3, 1);
-      if (hit && hit !== rippleKey) {
-        rippleKey = hit;
+      m.mouse.x += (m.mouse.tx - m.mouse.x) * Math.min(dt * 3, 1);
+      m.mouse.y += (m.mouse.ty - m.mouse.y) * Math.min(dt * 3, 1);
+      if (hit && hit !== m.rippleKey) {
+        m.rippleKey = hit;
         const point = toUv(hit.x, hit.y);
-        rippleAt = { x: point.x, y: point.y, t: time };
+        m.rippleAt = { x: point.x, y: point.y, t: m.time };
       }
+    };
 
+    const paint = () => {
+      if (!scene) return;
       gl.uniform2f(scene.uRes, element.width, element.height);
-      gl.uniform1f(scene.uTime, time + 40);
+      gl.uniform1f(scene.uTime, m.time + 40);
       gl.uniform1f(scene.uDpr, dpr);
-      gl.uniform2f(scene.uMouse, mouse.x, mouse.y);
-      gl.uniform1f(scene.uEnter, enter);
-      gl.uniform3f(scene.uRipple, rippleAt.x, rippleAt.y, rippleAt.t + 40);
-      gl.uniform4f(scene.uBands, bands[0], bands[1], bands[2], bands[3]);
-      gl.uniform1f(scene.uFlow, flow + 40);
-      gl.uniform4f(scene.uKicks, kicks[0] + 40, kicks[1] + 40, kicks[2] + 40, kicks[3] + 40);
+      gl.uniform2f(scene.uMouse, m.mouse.x, m.mouse.y);
+      gl.uniform1f(scene.uEnter, m.enter);
+      gl.uniform3f(scene.uRipple, m.rippleAt.x, m.rippleAt.y, m.rippleAt.t + 40);
+      gl.uniform4f(scene.uBands, m.bands[0], m.bands[1], m.bands[2], m.bands[3]);
+      gl.uniform1f(scene.uFlow, m.flow + 40);
+      gl.uniform4f(scene.uKicks, m.kicks[0] + 40, m.kicks[1] + 40, m.kicks[2] + 40, m.kicks[3] + 40);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (element.dataset.ready === undefined) element.dataset.ready = "";
+    };
+
+    // Whether what was just drawn is the sky. Read straight after drawing.
+    const probe = new Uint8Array(4);
+    const looksRight = () => SPOTS.some(([x, y]) => {
+      gl.readPixels(Math.floor(element.width * x), Math.floor(element.height * y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, probe);
+      return !flat(probe[0], probe[1], probe[2]);
+    });
+
+    // Copies what was just drawn under the canvas (as --sky-still on the .sky), so if the
+    // canvas ever has to hide, the sky stays where it was, only still, instead of the page
+    // going blank. Taken every few seconds once the visitor is in.
+    const keepStill = () => {
+      const scale = Math.min(1, 1600 / Math.max(element.width, element.height));
+      const copy = document.createElement("canvas");
+      copy.width = Math.max(1, Math.round(element.width * scale));
+      copy.height = Math.max(1, Math.round(element.height * scale));
+      const context = copy.getContext("2d");
+      if (!context) return;
+      context.drawImage(element, 0, 0, copy.width, copy.height);
+      const pixel = context.getImageData(copy.width >> 1, copy.height >> 1, 1, 1).data;
+      if (pixel[3] === 0 || Math.max(pixel[0], pixel[1], pixel[2]) <= 3) return;
+      copy.toBlob(blob => {
+        copy.width = copy.height = 0;
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const image = new Image();
+        image.onload = () => {
+          if (!root.isConnected) return URL.revokeObjectURL(url);
+          const old = still.current;
+          still.current = url;
+          root.style.setProperty("--sky-still", `url("${url}")`);
+          root.dataset.still = "";
+          if (old) URL.revokeObjectURL(old);
+        };
+        image.onerror = () => URL.revokeObjectURL(url);
+        image.src = url;
+      }, "image/jpeg", 0.85);
+    };
+
+    let frame = 0;
+    let last = performance.now();
+    let checkAt = 0;
+    let stillAt = last + 2000;
+    let waiting = 0;
+
+    const draw = (now: number) => {
+      if (!scene || gl.isContextLost()) return lose();
+      const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
+      last = now;
+      advance(now, dt);
+      paint();
+      // Checked before the canvas first shows, then every couple of seconds.
+      if (now >= checkAt) {
+        const fine = looksRight();
+        checkAt = now + (fine ? 2000 : 250);
+        if (fine) {
+          delete element.dataset.lost;
+          if (element.dataset.ready === undefined) element.dataset.ready = "";
+          if (m.enter > 0.99 && now >= stillAt) {
+            keepStill();
+            stillAt = now + 10000;
+          }
+        } else {
+          // Bad numbers got in, or the GPU drew garbage: start the motion over, and keep
+          // the canvas hidden until it draws the sky again.
+          settle(m);
+          element.dataset.lost = "";
+        }
+      }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
 
-    const lost = (event: Event) => {
-      // Without this the browser never hands the GPU back.
-      event.preventDefault();
+    // Swaps in a new canvas, and with it a new GPU context. Not while the page is in the
+    // background: that's tried again when the visitor comes back. If the GPU keeps going
+    // away, the still stays up until they do.
+    const replace = () => {
+      if (document.hidden) return;
+      const now = performance.now();
+      const recent = swaps.current.filter(at => now - at < 60000);
+      if (recent.length >= 3) return;
+      swaps.current = [...recent, now];
+      setGeneration(count => count + 1);
+    };
+
+    // The phone took the GPU away. The canvas hides, so the still of the sky under it
+    // shows instead of a black or blank screen. If the phone doesn't hand the GPU back
+    // within a couple of seconds, a new canvas takes over.
+    const lose = () => {
       cancelAnimationFrame(frame);
       frame = 0;
       scene = null;
       element.dataset.lost = "";
+      clearTimeout(waiting);
+      waiting = window.setTimeout(replace, 2000);
+    };
+    const lost = (event: Event) => {
+      // Without this the browser never hands the GPU back.
+      event.preventDefault();
+      lose();
     };
     const restored = () => {
+      clearTimeout(waiting);
       scene = build();
-      if (!scene) return;
+      if (!scene) return replace();
       resize();
-      delete element.dataset.lost;
+      checkAt = 0;
       last = performance.now();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(draw);
     };
+
+    // Phones most often take the GPU away while the page is in the background, so the
+    // still is brought up to date on the way out, and the sky is checked on the way back.
+    const visibility = () => {
+      if (document.hidden) {
+        if (scene && !gl.isContextLost() && m.enter > 0.99) {
+          paint();
+          if (looksRight()) keepStill();
+        }
+      } else if (!scene || gl.isContextLost()) {
+        swaps.current = [];
+        clearTimeout(waiting);
+        replace();
+      }
+    };
+
     element.addEventListener("webglcontextlost", lost);
     element.addEventListener("webglcontextrestored", restored);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pageshow", visibility);
 
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(waiting);
       observer.disconnect();
       window.removeEventListener("pointermove", move);
       element.removeEventListener("webglcontextlost", lost);
       element.removeEventListener("webglcontextrestored", restored);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pageshow", visibility);
       if (scene) {
         gl.deleteProgram(scene.program);
         gl.deleteShader(scene.vertex);
@@ -372,7 +518,11 @@ export function LiquidSky({ entered, ripple, readBands }: {
         gl.deleteBuffer(scene.buffer);
       }
     };
-  }, []);
+  }, [generation]);
 
-  return <div className="sky" aria-hidden="true"><canvas ref={canvas} className="sky-canvas" /></div>;
+  return (
+    <div ref={sky} className="sky" data-entered={entered ? "" : undefined} aria-hidden="true">
+      <canvas key={generation} ref={canvas} className="sky-canvas" />
+    </div>
+  );
 }

@@ -55,9 +55,18 @@ a, button { -webkit-tap-highlight-color: transparent; }
 
 /* ── Sky ─────────────────────────────────────────────── */
 .sky { position: fixed; inset: 0; z-index: 0; background: linear-gradient(160deg, #f3f4e7, #a9d6ea 55%, #78c4e5); }
-.sky-canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease; }
+/*
+ * A still of the sky under the live one (src/components/liquid-sky.tsx), showing whenever the
+ * canvas can't: a picture of it until the live sky has drawn, then a copy of the live one.
+ * Washed out on the entry screen, like the live sky there.
+ */
+.sky::before { content: ""; position: absolute; inset: 0; background: url(/sky-portrait.webp) center / cover no-repeat; transition: filter 1.2s ease; }
+@media (orientation: landscape) { .sky::before { background-image: url(/sky-landscape.webp); } }
+.sky[data-still]::before { background-image: var(--sky-still); }
+.sky:not([data-entered])::before { filter: saturate(0.55) contrast(0.9) brightness(1.02); }
+.sky-canvas { position: relative; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 900ms ease; }
 .sky-canvas[data-ready] { opacity: 1; }
-/* The phone took the GPU away (src/components/liquid-sky.tsx): show the gradient, not a black canvas, until it's back. */
+/* The canvas can't show the sky right now (the phone took the GPU away, or it drew wrong): the still shows until it can. */
 .sky-canvas[data-lost] { opacity: 0; transition: none; }
 
 /* ── Stage: the one screen ───────────────────────────── */
