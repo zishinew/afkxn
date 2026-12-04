@@ -5,7 +5,8 @@ import type { Beat } from "@/data/beats";
 import { linkTarget, type SiteContent } from "@/data/site";
 import { BeatsPanel } from "@/components/beats-panel";
 import { ExternalIcon, LinkIcon, SketchFilters, SoundIcon } from "@/components/icons";
-import { LiquidSky } from "@/components/liquid-sky";
+import { LiquidSky, type SkyLink } from "@/components/liquid-sky";
+import { Playground } from "@/components/playground";
 import { PlayerBar } from "@/components/player-bar";
 import { PlayerProvider, usePlayer } from "@/components/player";
 import { Avatar } from "@/components/avatar";
@@ -38,6 +39,10 @@ function Stage({ content }: { content: SiteContent }) {
   const [copied, setCopied] = useState<{ label: string; text: string; count: number } | null>(null);
   const copiedTimer = useRef(0);
   const beatsPanel = useRef<HTMLElement>(null);
+  const pages = useRef<HTMLDivElement>(null);
+  const pageOne = useRef<HTMLDivElement>(null);
+  // Where the sky's stars are, and whether they've come loose into the playground.
+  const skyLink = useRef<SkyLink>({ loose: false, stars: [] });
   // Visitors' stars: writing one closes the beats panel, and placing or clicking one ripples the sky.
   const garden = useStarGarden({ onOpen: () => closeBeats(), onPlant: point => setRipple(point), onPoke: point => setRipple(point) });
   useVisualizer(stage, player.readBands, entered && player.playing && Boolean(player.current));
@@ -60,9 +65,11 @@ function Stage({ content }: { content: SiteContent }) {
         y += node.offsetTop;
         node = node.offsetParent as HTMLElement | null;
       }
+      // Measured from the first page, which the dock is laid out against, so it's right even scrolled down.
       const base = frame.getBoundingClientRect();
-      avatar.style.setProperty("--dock-x", `${base.left + x}px`);
-      avatar.style.setProperty("--dock-y", `${base.top + y}px`);
+      const origin = pageOne.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      avatar.style.setProperty("--dock-x", `${base.left - origin.left + x}px`);
+      avatar.style.setProperty("--dock-y", `${base.top - origin.top + y}px`);
       avatar.style.setProperty("--dock-size", `${target.offsetWidth}px`);
     };
     place();
@@ -92,6 +99,16 @@ function Stage({ content }: { content: SiteContent }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [entered, player]);
+
+  // A star's note is pinned to the screen, so it goes when the page scrolls.
+  const { setNote } = garden;
+  useEffect(() => {
+    const scroller = pages.current;
+    if (!scroller) return;
+    const onScroll = () => setNote(null);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [setNote]);
 
   useEffect(() => {
     if (!beatsOpen) return;
@@ -180,99 +197,122 @@ function Stage({ content }: { content: SiteContent }) {
   }
 
   return <div className="site" data-beats-open={beatsOpen ? "" : undefined}>
-    <LiquidSky entered={entered} ripple={ripple} readBands={player.readBands} />
+    <LiquidSky entered={entered} ripple={ripple} readBands={player.readBands} link={skyLink} />
 
-    <main ref={stage} className="stage" data-entered={entered ? "" : undefined} inert={!entered} onClick={rippleSky}>
-      <div className="topbar">
-        <button type="button" className="icon-button" onClick={player.toggleMusic} aria-pressed={player.musicOn} aria-label={player.musicOn ? "Pause music" : "Play music"}>
-          <SoundIcon muted={!player.musicOn} />
+    {/* Two screens that snap: the page, and the playground below it. Scrolling waits until the visitor is in, and stops while the beats or a star are open. */}
+    <div
+      ref={pages}
+      className="pages"
+      data-entered={entered ? "" : undefined}
+      data-locked={beatsOpen || garden.mode !== "idle" ? "" : undefined}
+    >
+      <div ref={pageOne} className="page page-one">
+        <main ref={stage} className="stage" data-entered={entered ? "" : undefined} inert={!entered} onClick={rippleSky}>
+          <div className="topbar">
+            <button type="button" className="icon-button" onClick={player.toggleMusic} aria-pressed={player.musicOn} aria-label={player.musicOn ? "Pause music" : "Play music"}>
+              <SoundIcon muted={!player.musicOn} />
+            </button>
+            <StarTrigger garden={garden} label={content.labels.star} />
+          </div>
+
+          <section ref={hero} className="hero">
+            <span ref={slot} className="avatar-slot" aria-hidden="true" />
+            <h1 className="hero-name"><span className="visually-hidden">{content.name}</span><Wordmark text={content.name} /><SpeedLines set="wordmark" /></h1>
+            <div className="hero-bio">{content.bio.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
+            <nav className="hero-links" aria-label="Links">
+              {content.links.map((link, index) => {
+                const { href, copy, label } = linkTarget(link);
+                const id = String(index);
+                const onClick = copy ? () => void copyText(id, copy) : undefined;
+                return <span key={index} className="hero-link">
+                  {href
+                    ? <a
+                      className="icon-button"
+                      href={href}
+                      aria-label={label}
+                      target={href.startsWith("http") ? "_blank" : undefined}
+                      rel="noreferrer"
+                      onClick={onClick}
+                    >
+                      <LinkIcon kind={link.kind} />
+                    </a>
+                    : <button type="button" className="icon-button" aria-label={label} title={copy ?? undefined} onClick={onClick}>
+                      <LinkIcon kind={link.kind} />
+                    </button>}
+                  {/* A link shows where it goes; a copy-only button doesn't, so its note says what was copied. */}
+                  {copied?.label === id && <span key={copied.count} className="copied-note" aria-hidden="true">{href ? "copied" : `copied ${copied.text}`}</span>}
+                </span>;
+              })}
+              <span className="visually-hidden" role="status">{copied ? `${copied.text} copied` : ""}</span>
+            </nav>
+            <div className="hero-actions">
+              {content.elsewhere.label && <a
+                ref={elsewhere}
+                className="glass-link hero-elsewhere"
+                href={content.elsewhere.href || "#"}
+                target={content.elsewhere.href ? "_blank" : undefined}
+                rel="noreferrer"
+              >
+                {content.elsewhere.label}
+                {/* Two arrows: on hover one flies out and the other comes in behind it. */}
+                <span className="glass-link-arrow" aria-hidden="true"><ExternalIcon /><ExternalIcon /></span>
+                <span className="visually-hidden"> (opens another site)</span>
+              </a>}
+              <button
+                ref={beatsButton}
+                type="button"
+                className="solid-button hero-beats-button"
+                aria-expanded={beatsOpen}
+                aria-controls="beats"
+                onClick={() => (beatsOpen ? closeBeats() : openBeats())}
+              >{content.labels.beats}</button>
+            </div>
+          </section>
+
+          {beatsOpen && <button type="button" className="sheet-backdrop" aria-label="Close beats" tabIndex={-1} onClick={closeBeats} />}
+          <aside ref={beatsPanel} id="beats" className="beats-wrap" data-open={beatsOpen ? "" : undefined} inert={!beatsOpen}>
+            <BeatsPanel title={content.labels.beats} onClose={closeBeats} />
+            <SpeedLines set="panel" />
+          </aside>
+
+          <StarField garden={garden} />
+
+          <PlayerBar />
+        </main>
+
+        {/* The avatar lives outside the page so it can glide from the entry screen to its spot. */}
+        <div ref={dock} className="avatar-dock" data-entered={entered ? "" : undefined}>
+          <Avatar asleep={!entered} readLevel={player.readLevel} />
+          <SpeedLines set="avatar" />
+        </div>
+
+        {!entered && <div className="entry">
+          <button type="button" className="entry-target" onClick={enter} aria-label={`Enter ${content.name}'s site with sound`}>
+            <span className="entry-prompt">
+              <span className="entry-text">{content.labels.enter}</span>
+              {content.labels.enterHint && <span className="entry-hint">{content.labels.enterHint}</span>}
+            </span>
+          </button>
+        </div>}
+        <div className="entry-leaving" data-gone={entered ? "" : undefined} aria-hidden="true" />
+
+        <button
+          type="button"
+          className="scroll-cue"
+          aria-label="Scroll down to the playground"
+          onClick={() => pages.current?.scrollTo({ top: pages.current.clientHeight, behavior: "smooth" })}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
-        <StarTrigger garden={garden} label={content.labels.star} />
       </div>
 
-      <section ref={hero} className="hero">
-        <span ref={slot} className="avatar-slot" aria-hidden="true" />
-        <h1 className="hero-name"><span className="visually-hidden">{content.name}</span><Wordmark text={content.name} /><SpeedLines set="wordmark" /></h1>
-        <div className="hero-bio">{content.bio.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
-        <nav className="hero-links" aria-label="Links">
-          {content.links.map((link, index) => {
-            const { href, copy, label } = linkTarget(link);
-            const id = String(index);
-            const onClick = copy ? () => void copyText(id, copy) : undefined;
-            return <span key={index} className="hero-link">
-              {href
-                ? <a
-                  className="icon-button"
-                  href={href}
-                  aria-label={label}
-                  target={href.startsWith("http") ? "_blank" : undefined}
-                  rel="noreferrer"
-                  onClick={onClick}
-                >
-                  <LinkIcon kind={link.kind} />
-                </a>
-                : <button type="button" className="icon-button" aria-label={label} title={copy ?? undefined} onClick={onClick}>
-                  <LinkIcon kind={link.kind} />
-                </button>}
-              {/* A link shows where it goes; a copy-only button doesn't, so its note says what was copied. */}
-              {copied?.label === id && <span key={copied.count} className="copied-note" aria-hidden="true">{href ? "copied" : `copied ${copied.text}`}</span>}
-            </span>;
-          })}
-          <span className="visually-hidden" role="status">{copied ? `${copied.text} copied` : ""}</span>
-        </nav>
-        <div className="hero-actions">
-          {content.elsewhere.label && <a
-            ref={elsewhere}
-            className="glass-link hero-elsewhere"
-            href={content.elsewhere.href || "#"}
-            target={content.elsewhere.href ? "_blank" : undefined}
-            rel="noreferrer"
-          >
-            {content.elsewhere.label}
-            {/* Two arrows: on hover one flies out and the other comes in behind it. */}
-            <span className="glass-link-arrow" aria-hidden="true"><ExternalIcon /><ExternalIcon /></span>
-            <span className="visually-hidden"> (opens another site)</span>
-          </a>}
-          <button
-            ref={beatsButton}
-            type="button"
-            className="solid-button hero-beats-button"
-            aria-expanded={beatsOpen}
-            aria-controls="beats"
-            onClick={() => (beatsOpen ? closeBeats() : openBeats())}
-          >{content.labels.beats}</button>
-        </div>
+      <section className="page page-two" aria-label="Playground" inert={!entered}>
+        <Playground readBands={player.readBands} link={skyLink} />
       </section>
-
-      {beatsOpen && <button type="button" className="sheet-backdrop" aria-label="Close beats" tabIndex={-1} onClick={closeBeats} />}
-      <aside ref={beatsPanel} id="beats" className="beats-wrap" data-open={beatsOpen ? "" : undefined} inert={!beatsOpen}>
-        <BeatsPanel title={content.labels.beats} onClose={closeBeats} />
-        <SpeedLines set="panel" />
-      </aside>
-
-      <StarField garden={garden} />
-
-      <PlayerBar />
-    </main>
+    </div>
 
     <StarComposer garden={garden} />
     <StarNote garden={garden} />
     <StarPlacing garden={garden} />
-
-    {/* The avatar lives outside the page so it can glide from the entry screen to its spot. */}
-    <div ref={dock} className="avatar-dock" data-entered={entered ? "" : undefined}>
-      <Avatar asleep={!entered} readLevel={player.readLevel} />
-      <SpeedLines set="avatar" />
-    </div>
-
-    {!entered && <div className="entry">
-      <button type="button" className="entry-target" onClick={enter} aria-label={`Enter ${content.name}'s site with sound`}>
-        <span className="entry-prompt">
-          <span className="entry-text">{content.labels.enter}</span>
-          {content.labels.enterHint && <span className="entry-hint">{content.labels.enterHint}</span>}
-        </span>
-      </button>
-    </div>}
-    <div className="entry-leaving" data-gone={entered ? "" : undefined} aria-hidden="true" />
   </div>;
 }

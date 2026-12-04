@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "src/components/liquid-sky.tsx": {
-    "mtime": 1796172930.937045,
-    "seen": 1796173020.7217898,
-    "ast_hash": "dc310914423f2329cff63d55654eaa0c",
+    "mtime": 1796358962.0366745,
+    "seen": 1796359480.205036,
+    "ast_hash": "89f477682457ba3eb28bcd4515cca422",
     "semantic_hash": ""
   },
   "src/components/player-bar.tsx": {
@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "src/components/site.tsx": {
-    "mtime": 1796157821.356416,
-    "seen": 1796173020.721806,
-    "ast_hash": "8d155f9833e8a223fc5e0e33d16d9602",
+    "mtime": 1796359299.4834256,
+    "seen": 1796359480.205107,
+    "ast_hash": "e3ff48b7c2d7c8679291ecda1c1c77f0",
     "semantic_hash": ""
   },
   "src/data/beats.ts": {
@@ -102,9 +102,9 @@
     "semantic_hash": "dda3c17f94effda602abacb2c64b3b5a"
   },
   "README.md": {
-    "mtime": 1796173770.8395886,
-    "seen": 1796173776.808573,
-    "ast_hash": "36ecc2fc50f5de7994c7f0689bb7bc18",
+    "mtime": 1796360206.879242,
+    "seen": 1796360280.0335412,
+    "ast_hash": "1d54d721ba4394c5a88ec71e81c9411b",
     "semantic_hash": ""
   },
   "public/afkxn.webp": {
@@ -285,6 +285,48 @@
     "mtime": 1796172848.7307982,
     "seen": 1796173020.722092,
     "ast_hash": "355aa02f1a65572868abed8bd76fc297",
+    "semantic_hash": ""
+  },
+  "src/components/playground.tsx": {
+    "mtime": 1796360190.2385921,
+    "seen": 1796360280.03325,
+    "ast_hash": "f9aa42450d7b05914b10e8a12a2d7282",
+    "semantic_hash": ""
+  },
+  "public/afkxn-rig/armUp.webp": {
+    "mtime": 1796360133.1095903,
+    "seen": 1796360280.033542,
+    "ast_hash": "ee877337a6218fa614e5173ae105db48",
+    "semantic_hash": ""
+  },
+  "public/afkxn-rig/body.webp": {
+    "mtime": 1796360133.108066,
+    "seen": 1796360280.033542,
+    "ast_hash": "f438bbc0606e7c403fb6edb13c64b674",
+    "semantic_hash": ""
+  },
+  "public/afkxn-rig/footDown.webp": {
+    "mtime": 1796360133.111374,
+    "seen": 1796360280.0335429,
+    "ast_hash": "6753dac3d3c1e83de90955b4974e3df9",
+    "semantic_hash": ""
+  },
+  "public/afkxn-rig/footUp.webp": {
+    "mtime": 1796360133.110871,
+    "seen": 1796360280.0335429,
+    "ast_hash": "4f555d37cfc098ea2d5f3fc33d5852c8",
+    "semantic_hash": ""
+  },
+  "public/afkxn-rig/handDown.webp": {
+    "mtime": 1796360133.1102374,
+    "seen": 1796360280.0335438,
+    "ast_hash": "52fb7a4e8eea38479eefd6defe86bcf1",
+    "semantic_hash": ""
+  },
+  "public/afkxn-rig/head.webp": {
+    "mtime": 1796360133.1088192,
+    "seen": 1796360280.0335438,
+    "ast_hash": "d36e8391e887cd42e8d726d280ebc72c",
     "semantic_hash": ""
   },
   "package-lock.json": {

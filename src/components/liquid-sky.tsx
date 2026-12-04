@@ -38,6 +38,8 @@ uniform vec4 uBands;
 uniform float uFlow;
 // When (on uTime's clock) the last four kicks landed.
 uniform vec4 uKicks;
+// 1 while the stars have come loose from the sky (they bounce around the playground below the page instead).
+uniform float uLoose;
 
 const vec3 CREAM = vec3(0.953, 0.957, 0.906);
 const vec3 SKY = vec3(0.471, 0.769, 0.898);
@@ -143,6 +145,9 @@ void main() {
     glow = max(glow, exp(-max(d, 0.0) * (30.0 - lv * 5.0)) * (0.5 + lv * 0.15));
     core = max(core, 1.0 - smoothstep(-r * 0.25, r * 0.12, d));
   }
+  pool *= 1.0 - uLoose;
+  glow *= 1.0 - uLoose;
+  core *= 1.0 - uLoose;
 
   float v = clamp(smoothstep(0.37, 0.55, f) + pool * 0.9, 0.0, 1.0);
   float deep = clamp(smoothstep(0.58 - mids * 0.04, 0.78, f) * (0.6 + mids * 0.08) + pool * 0.5, 0.0, 1.0);
@@ -207,11 +212,12 @@ type Motion = {
   mouse: { x: number; y: number; tx: number; ty: number };
   rippleKey: object | null;
   rippleAt: { x: number; y: number; t: number };
+  loose: number;
 };
 
 const freshMotion = (entered: boolean): Motion => ({
   time: 0, enter: entered ? 1 : 0, bands: [0, 0, 0, 0], energy: 0, flow: 0, kicks: [-10, -10, -10, -10], kickCount: 0, armed: true,
-  mouse: { x: 0, y: 0, tx: 0, ty: 0 }, rippleKey: null, rippleAt: { x: 0, y: 0, t: -10 },
+  mouse: { x: 0, y: 0, tx: 0, ty: 0 }, rippleKey: null, rippleAt: { x: 0, y: 0, t: -10 }, loose: 0,
 });
 
 // The music's part of the motion, back to quiet. Used when bad numbers got in.
@@ -230,17 +236,56 @@ function settle(m: Motion) {
 const SPOTS = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
 const flat = (r: number, g: number, b: number) => Math.max(r, g, b) <= 3 || Math.min(r, g, b) >= 252;
 
-export function LiquidSky({ entered, ripple, readBands }: {
+/** Where one of the sky's stars is on screen, in CSS pixels from the sky's top left. */
+export type SkyStar = { x: number; y: number; radius: number; angle: number };
+/**
+ * Shared with the playground below the page (src/components/playground.tsx): the sky
+ * says where its four stars are every frame, and the playground says when they've come
+ * loose, so the sky stops drawing them and they can bounce around instead.
+ */
+export type SkyLink = { loose: boolean; stars: SkyStar[] };
+
+// The shader's hash, step for step in 32-bit floats like the GPU, so the stars land in the same spots.
+const f32 = Math.fround;
+const fract32 = (x: number) => f32(x - Math.floor(x));
+function hash(x: number, y: number) {
+  let px = fract32(f32(f32(x) * f32(234.34)));
+  let py = fract32(f32(f32(y) * f32(435.345)));
+  const d = f32(f32(px * f32(px + f32(34.23))) + f32(py * f32(py + f32(34.23))));
+  px = f32(px + d);
+  py = f32(py + d);
+  return fract32(f32(px * py));
+}
+
+/** The sky's stars at time `t` (the shader's uTime) on a sky `width` by `height` CSS pixels, at rest. */
+function skyStars(t: number, width: number, height: number, out: SkyStar[]) {
+  const aspect = width / height;
+  for (let i = 0; i < 4; i++) {
+    const x = (hash(i, 1.3) - 0.5) * aspect * 0.95 + Math.sin(t * (0.07 + i * 0.013) + i * 2.1) * 0.07;
+    const y = (hash(i, 7.1) - 0.5) * 0.8 + Math.cos(t * (0.06 + i * 0.011) + i * 1.7) * 0.07;
+    const star = (out[i] ??= { x: 0, y: 0, radius: 0, angle: 0 });
+    star.x = width / 2 + x * height;
+    star.y = height / 2 - y * height;
+    star.radius = (0.05 + 0.045 * hash(i, 3.7)) * height;
+    // The shader turns the star the other way round, and its y points up.
+    star.angle = -(t * 0.05 * (hash(i, 9.9) - 0.5) + i);
+  }
+  return out;
+}
+
+export function LiquidSky({ entered, ripple, readBands, link }: {
   entered: boolean;
   /** Where the entering click landed, or a star was placed or clicked, in client pixels. */
   ripple: { x: number; y: number } | null;
   /** The player's readBands; leave it out where nothing plays, and the sky just drifts. */
   readBands?: (now: number) => Float32Array;
+  /** Only where there's a playground for the stars to come loose into. */
+  link?: { current: SkyLink };
 }) {
   const sky = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ entered, ripple, readBands });
-  state.current = { entered, ripple, readBands };
+  const state = useRef({ entered, ripple, readBands, link });
+  state.current = { entered, ripple, readBands, link };
   const motion = useRef<Motion | null>(null);
   // A new canvas gets a new GPU context. Bumped when the old canvas's is gone for good.
   const [generation, setGeneration] = useState(0);
@@ -283,7 +328,7 @@ export function LiquidSky({ entered, ripple, readBands }: {
       return {
         program, vertex, fragment, buffer,
         uRes: u("uRes"), uTime: u("uTime"), uDpr: u("uDpr"), uMouse: u("uMouse"), uEnter: u("uEnter"),
-        uRipple: u("uRipple"), uBands: u("uBands"), uFlow: u("uFlow"), uKicks: u("uKicks"),
+        uRipple: u("uRipple"), uBands: u("uBands"), uFlow: u("uFlow"), uKicks: u("uKicks"), uLoose: u("uLoose"),
       };
     };
     let scene = build();
@@ -355,6 +400,13 @@ export function LiquidSky({ entered, ripple, readBands }: {
         const point = toUv(hit.x, hit.y);
         m.rippleAt = { x: point.x, y: point.y, t: m.time };
       }
+      // The stars leave the sky at once (the playground's are already in their spots) and come back gently.
+      const shared = state.current.link?.current;
+      if (shared) {
+        const loose = shared.loose ? 1 : 0;
+        m.loose += (loose - m.loose) * ease(loose > m.loose ? 14 : 2.5, dt);
+        skyStars(m.time + 40, element.clientWidth, element.clientHeight, shared.stars);
+      }
     };
 
     const paint = () => {
@@ -368,6 +420,7 @@ export function LiquidSky({ entered, ripple, readBands }: {
       gl.uniform4f(scene.uBands, m.bands[0], m.bands[1], m.bands[2], m.bands[3]);
       gl.uniform1f(scene.uFlow, m.flow + 40);
       gl.uniform4f(scene.uKicks, m.kicks[0] + 40, m.kicks[1] + 40, m.kicks[2] + 40, m.kicks[3] + 40);
+      gl.uniform1f(scene.uLoose, m.loose);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 

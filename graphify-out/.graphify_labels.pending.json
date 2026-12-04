@@ -1,9 +1,9 @@
 {
   "2": "site.tsx",
+  "4": "lib/beats.ts",
   "5": "stars.tsx",
-  "6": "lib/beats.ts",
-  "7": "app/page.tsx",
-  "10": "star-store.ts",
+  "6": "app/page.tsx",
+  "10": "api/stars/route.ts",
   "11": "admin-auth.ts",
   "14": "admin.tsx",
   "19": "liquid-sky.tsx"
