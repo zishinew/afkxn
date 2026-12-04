@@ -2,7 +2,7 @@
   "2": "site.tsx",
   "4": "lib/beats.ts",
   "5": "stars.tsx",
-  "6": "app/page.tsx",
+  "6": "lib/beats.ts",
   "10": "api/stars/route.ts",
   "11": "admin-auth.ts",
   "14": "admin.tsx",

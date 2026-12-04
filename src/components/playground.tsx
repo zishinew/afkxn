@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import type { SkyLink } from "@/components/liquid-sky";
+import { StarArt } from "@/components/star-art";
+import { seed } from "@/components/stars";
+import type { Star } from "@/data/stars";
 
 /*
   The playground: the screen below the page. When it scrolls into view, the sky's four
   stars come loose (they start right where they were in the sky) and drift around,
   bouncing off the edges. The music moves them: they lurch on every kick and go faster
   when it's loud, and each star swells with its own part of the sound, like it did in the
-  sky. Grab one and throw it. Scrolling back up puts the stars back in the sky.
+  sky. The stars visitors left come along too, still faded and twinkling like on the page
+  so they stay part of the background: each starts where it sits on the page above, goes
+  under the sky's stars and bounces around with the rest, swelling a little with a part of
+  the sound picked from its id.
+  Grab one and throw it. Scrolling back up puts the stars back in the sky.
 
   afkxn stays put in the middle. He's cut into jointed pieces (public/afkxn-rig, laid out
   in RIG below), and each piece turns on its joint: his head, both hands and both feet
@@ -22,7 +29,10 @@ type Body = {
   element: HTMLElement;
   /** Its blue pool (the sky's stars each sit in one). */
   pool: HTMLElement | null;
-  star: number;
+  /** Which of the sky's stars it is, or null for one a visitor left. */
+  sky: number | null;
+  /** The part of the sound it swells with: 0 is the kick, 3 the highs. */
+  band: number;
   x: number;
   y: number;
   /** Which way it's heading (unit length) and how fast, in pixels a second, before the kick's lurch. */
@@ -73,10 +83,22 @@ function heading(body: Body, angle: number) {
   body.dy = Math.sin(angle);
 }
 
-export function Playground({ readBands, link }: { readBands: (now: number) => Float32Array; link: RefObject<SkyLink> }) {
+/** The same band for a visitor's star every time. */
+function bandOf(id: string) {
+  let hash = 2166136261;
+  for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return (hash >>> 0) % 4;
+}
+
+/** A star a visitor left. `key` stays the same while a just-placed star gets its real id. */
+type Visitor = Star & { key?: string };
+
+export function Playground({ readBands, link, visitors }: { readBands: (now: number) => Float32Array; link: RefObject<SkyLink>; visitors: Visitor[] }) {
   const field = useRef<HTMLDivElement>(null);
   const read = useRef(readBands);
   read.current = readBands;
+  // Set by the effect below: picks up visitors' stars that were added or taken away.
+  const sync = useRef(() => {});
 
   useEffect(() => {
     const root = field.current;
@@ -85,13 +107,7 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
     if (!root || !section || !scroller) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const bodies: Body[] = [...root.querySelectorAll<HTMLElement>("[data-body]")].map(element => {
-      const star = Number(element.dataset.body);
-      return {
-        element, star, pool: root.querySelector<HTMLElement>(`[data-pool="${star}"]`),
-        x: 0, y: 0, dx: 1, dy: 0, speed: 0, pace: pick(0.8, 1.25), angle: 0, spin: 0, radius: 40, bonk: 0, held: null,
-      };
-    });
+    let bodies: Body[] = [];
     const figure = root.querySelector<HTMLElement>(".play-afkxn");
     const joints = RIG.flatMap(piece => {
       const element = piece.pivot ? root.querySelector<HTMLElement>(`[data-piece="${piece.name}"]`) : null;
@@ -117,7 +133,8 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
     let shown = 0;
 
     const draw = (body: Body) => {
-      const swell = 1 + bands[body.star] * 0.12 + kick * 0.08 + body.bonk * 0.05;
+      // Visitors' stars swell half as much, like the background they belong to.
+      const swell = 1 + (bands[body.band] * 0.12 + kick * 0.08 + body.bonk * 0.05) * (body.sky === null ? 0.5 : 1);
       const at = `translate3d(${body.x.toFixed(1)}px, ${body.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
       body.element.style.transform = `${at} rotate(${body.angle.toFixed(2)}deg) scale(${swell.toFixed(3)})`;
       if (body.pool) body.pool.style.transform = `${at} scale(${swell.toFixed(3)})`;
@@ -200,19 +217,24 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
       frame = requestAnimationFrame(tick);
     };
 
-    // The stars come loose from right where the sky drew them; afkxn fades in.
-    const start = () => {
-      if (live) return;
-      live = true;
-      width = root.clientWidth;
-      height = root.clientHeight;
-      const box = root.getBoundingClientRect();
-      const sky = link.current;
+    // Sets a star off: the sky's from right where the sky drew it, a visitor's from where
+    // it sits on the page above.
+    const place = (body: Body) => {
       const base = cruise();
-      for (const body of bodies) {
-        body.held = null;
-        body.bonk = 0;
-        const star = sky.stars[body.star];
+      body.held = null;
+      body.bonk = 0;
+      heading(body, pick(0, Math.PI * 2));
+      body.speed = base * 2.5;
+      if (body.sky === null) {
+        const [x, y] = (body.element.dataset.spot ?? "").split(",").map(Number);
+        body.x = (Number.isFinite(x) ? x : pick(0.15, 0.85)) * width;
+        body.y = (Number.isFinite(y) ? y : pick(0.15, 0.85)) * height;
+        body.angle = pick(-12, 12);
+        body.radius = body.element.offsetWidth * 0.45;
+        body.spin = randomSign() * pick(6, 16);
+      } else {
+        const star = link.current.stars[body.sky];
+        const box = root.getBoundingClientRect();
         const radius = star?.radius ?? height * 0.07;
         body.x = star ? star.x - box.left : pick(0.15, 0.85) * width;
         body.y = star ? star.y - box.top : pick(0.15, 0.85) * height;
@@ -221,11 +243,39 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
         body.element.style.setProperty("--r", `${radius}px`);
         body.pool?.style.setProperty("--r", `${radius}px`);
         body.pool?.style.setProperty("--reach", `${height * 0.28}px`);
-        heading(body, pick(0, Math.PI * 2));
-        body.speed = base * 2.5;
         body.spin = randomSign() * pick(8, 22);
-        draw(body);
       }
+      draw(body);
+    };
+
+    // Keeps the list of stars in step with the page: new ones join (and set off at once
+    // if the playground is already going), removed ones drop out.
+    const collect = () => {
+      const known = new Map(bodies.map(body => [body.element, body]));
+      bodies = [...root.querySelectorAll<HTMLElement>("[data-body]")].map(element => {
+        const existing = known.get(element);
+        if (existing) return existing;
+        const sky = element.dataset.sky === undefined ? null : Number(element.dataset.sky);
+        const body: Body = {
+          element, sky, band: sky ?? bandOf(element.dataset.body ?? ""),
+          pool: sky === null ? null : root.querySelector<HTMLElement>(`[data-pool="${sky}"]`),
+          x: 0, y: 0, dx: 1, dy: 0, speed: 0, pace: pick(0.8, 1.25), angle: 0, spin: 0, radius: 40, bonk: 0, held: null,
+        };
+        if (live) place(body);
+        return body;
+      });
+    };
+    sync.current = collect;
+    collect();
+
+    // The stars come loose; afkxn fades in.
+    const start = () => {
+      if (live) return;
+      live = true;
+      width = root.clientWidth;
+      height = root.clientHeight;
+      const sky = link.current;
+      for (const body of bodies) place(body);
       sky.loose = true;
       root.dataset.live = "";
       clock = 0;
@@ -251,8 +301,12 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
 
     // Grab and throw: whatever's held follows the pointer, and flies off the way it was
     // moving when let go.
+    const bodyAt = (event: PointerEvent) => {
+      const element = event.target instanceof Element ? event.target.closest("[data-body]") : null;
+      return element ? bodies.find(each => each.element === element) : undefined;
+    };
     const grab = (event: PointerEvent) => {
-      const body = bodies.find(each => each.element === event.currentTarget);
+      const body = bodyAt(event);
       if (!live || !body || body.held) return;
       event.preventDefault();
       body.element.setPointerCapture(event.pointerId);
@@ -264,7 +318,7 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
       root.dataset.grabbed = "";
     };
     const drag = (event: PointerEvent) => {
-      const body = bodies.find(each => each.element === event.currentTarget);
+      const body = bodyAt(event);
       const held = body?.held;
       if (!body || !held || held.pointer !== event.pointerId) return;
       const box = root.getBoundingClientRect();
@@ -274,7 +328,7 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
       while (held.trail.length > 2 && event.timeStamp - held.trail[0].t > 100) held.trail.shift();
     };
     const release = (event: PointerEvent) => {
-      const body = bodies.find(each => each.element === event.currentTarget);
+      const body = bodyAt(event);
       const held = body?.held;
       if (!body || !held || held.pointer !== event.pointerId) return;
       const first = held.trail[0];
@@ -292,24 +346,23 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
       delete body.element.dataset.held;
       if (body.element.hasPointerCapture(event.pointerId)) body.element.releasePointerCapture(event.pointerId);
     };
-    for (const body of bodies) {
-      body.element.addEventListener("pointerdown", grab);
-      body.element.addEventListener("pointermove", drag);
-      body.element.addEventListener("pointerup", release);
-      body.element.addEventListener("pointercancel", release);
-    }
+    root.addEventListener("pointerdown", grab);
+    root.addEventListener("pointermove", drag);
+    root.addEventListener("pointerup", release);
+    root.addEventListener("pointercancel", release);
 
     return () => {
       observer.disconnect();
       stop();
-      for (const body of bodies) {
-        body.element.removeEventListener("pointerdown", grab);
-        body.element.removeEventListener("pointermove", drag);
-        body.element.removeEventListener("pointerup", release);
-        body.element.removeEventListener("pointercancel", release);
-      }
+      sync.current = () => {};
+      root.removeEventListener("pointerdown", grab);
+      root.removeEventListener("pointermove", drag);
+      root.removeEventListener("pointerup", release);
+      root.removeEventListener("pointercancel", release);
     };
   }, [link]);
+
+  useEffect(() => sync.current(), [visitors]);
 
   return <div ref={field} className="playground">
     <svg className="svg-defs" aria-hidden="true">
@@ -322,7 +375,18 @@ export function Playground({ readBands, link }: { readBands: (now: number) => Fl
       </filter>
     </svg>
     {[0, 1, 2, 3].map(star => <span key={star} className="play-pool" data-pool={star} aria-hidden="true" />)}
-    {[0, 1, 2, 3].map(star => <div key={star} className="play-body play-star" data-body={star} aria-hidden="true">
+    {/* Under the sky's stars, oldest first so newer ones sit on top, like on the page. */}
+    {[...visitors].reverse().map(star => {
+      const id = star.key ?? star.id;
+      return <div key={id} className="play-body play-visitor" data-body={id} data-spot={`${star.x},${star.y}`} aria-hidden="true" style={{
+        "--depth": seed(star.id, 4).toFixed(3),
+        "--twinkle": `${3 + seed(star.id, 5) * 4}s`,
+        "--bob-delay": `${seed(star.id, 2) * -8}s`,
+      } as CSSProperties}>
+        <span className="play-visitor-art"><StarArt color={star.color} shape={star.shape} face={star.face} /></span>
+      </div>;
+    })}
+    {[0, 1, 2, 3].map(star => <div key={star} className="play-body play-star" data-body={`sky-${star}`} data-sky={star} aria-hidden="true">
       <svg viewBox="-1.6 -1.6 3.2 3.2"><polygon points={STAR_POINTS} fill="#fff" stroke="#fff" strokeWidth={0.2} strokeLinejoin="round" filter="url(#play-star-glow)" /></svg>
     </div>)}
     <div className="play-afkxn" aria-hidden="true">

@@ -307,7 +307,7 @@ function Stage({ content }: { content: SiteContent }) {
       </div>
 
       <section className="page page-two" aria-label="Playground" inert={!entered}>
-        <Playground readBands={player.readBands} link={skyLink} />
+        <Playground readBands={player.readBands} link={skyLink} visitors={garden.stars} />
       </section>
     </div>
 

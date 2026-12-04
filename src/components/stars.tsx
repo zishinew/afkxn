@@ -26,7 +26,7 @@ const colorNames = Object.keys(starColors) as StarColor[];
 const faceNames: Record<StarLook["face"], string> = { smile: "smiley", sleepy: "sleepy", wink: "winking", none: "no face" };
 
 // The same random-looking numbers for a star every time, so each bobs in its own rhythm.
-function seed(text: string, salt: number) {
+export function seed(text: string, salt: number) {
   let hash = 2166136261 ^ salt;
   for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   return (hash >>> 0) / 4294967295;
