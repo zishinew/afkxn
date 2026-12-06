@@ -10,6 +10,7 @@ import { LiquidSky } from "@/components/liquid-sky";
 import { StarArt } from "@/components/star-art";
 import { Wordmark } from "@/components/wordmark";
 import { shrinkWav } from "@/lib/shrink-wav";
+import { wavToMp3 } from "@/lib/to-mp3";
 
 /**
  * afkxn's admin page: sign in with the admin password, upload beats (audio plus optional
@@ -41,7 +42,8 @@ const extensionTypes: Record<string, string> = { mp3: "audio/mpeg", wav: "audio/
 const typeOf = (file: File) => file.type || extensionTypes[file.name.split(".").pop()?.toLowerCase() ?? ""] || "";
 
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-const needsShrinking = (file: File) => file.size > AUDIO_MAX_BYTES && audioTypes[typeOf(file)] === "wav";
+const isWav = (file: File) => audioTypes[typeOf(file)] === "wav";
+const needsShrinking = (file: File) => file.size > AUDIO_MAX_BYTES && isWav(file);
 
 /** A WAV over the limit is written again at a lower bit depth so it fits (src/lib/shrink-wav.ts). Anything else is left as it is. */
 async function fitAudio(file: File): Promise<{ file: File; note: string } | { error: string }> {
@@ -52,6 +54,23 @@ async function fitAudio(file: File): Promise<{ file: File; note: string } | { er
     return { file: shrunk.file, note: `shrunk from ${megabytes(file.size)} to ${shrunk.bits}-bit, ${shrunk.sampleRate / 1000} kHz so it fits` };
   } catch {
     return { error: "couldn't shrink that wav. export it as an mp3, or as a 16-bit wav" };
+  }
+}
+
+/**
+ * The entry music downloads for everyone who clicks in, and Supabase charges for every
+ * byte it sends, so a WAV goes up as an mp3 (src/lib/to-mp3.ts). Anything else is
+ * already compressed and goes up as it is.
+ */
+async function compactTrack(file: File, onProgress: (share: number) => void): Promise<{ file: File; note: string } | { error: string }> {
+  if (!isWav(file)) return fitAudio(file);
+  try {
+    const mp3 = await wavToMp3(file, onProgress);
+    return { file: mp3, note: `made into a ${megabytes(mp3.size)} mp3 from the ${megabytes(file.size)} wav, so it loads fast` };
+  } catch {
+    // A wav the browser can't read goes up as it is, if it fits.
+    const fitted = await fitAudio(file);
+    return "error" in fitted ? fitted : { file: fitted.file, note: "couldn't make it an mp3, so it went up as the wav" };
   }
 }
 
@@ -582,7 +601,7 @@ function EntryMusicCard({ music, beats, onChange, onSignedOut }: { music: EntryM
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [playing, setPlaying] = useState(false);
-  const [shrinking, setShrinking] = useState(false);
+  const [converting, setConverting] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const fromBeat = music.path ? beats.find(beat => beat.audioUrl === music.url) : undefined;
@@ -613,9 +632,9 @@ function EntryMusicCard({ music, beats, onChange, onSignedOut }: { music: EntryM
     setDone("");
     setError("");
     setBusy(true);
-    setShrinking(needsShrinking(file));
-    const fitted = await fitAudio(file);
-    setShrinking(false);
+    if (isWav(file)) setConverting(0);
+    const fitted = await compactTrack(file, setConverting);
+    setConverting(null);
     const problem = "error" in fitted ? fitted.error : checkUpload("audio", typeOf(fitted.file), fitted.file.size);
     if (problem || "error" in fitted) {
       setBusy(false);
@@ -681,9 +700,12 @@ function EntryMusicCard({ music, beats, onChange, onSignedOut }: { music: EntryM
         <input ref={fileInput} type="file" accept={Object.keys(audioTypes).join(",") + ",.mp3,.wav,.m4a,.aac,.ogg"} onChange={event => void upload(event.target.files?.[0])} disabled={busy} />
         or upload a track
       </label>
-      <span>mp3, wav, m4a or ogg, up to 50 MB (bigger wavs get shrunk to fit). it won't show in your beats.</span>
+      <span>mp3, m4a or ogg up to 50 MB, or a wav (it's made into an mp3 first, so it loads fast for visitors). it won't show in your beats.</span>
     </div>
-    {shrinking && <p className="admin-quiet" role="status">shrinking the wav to fit under 50 MB…</p>}
+    {converting !== null && <div className="admin-progress">
+      <progress max={1} value={converting} aria-label="mp3 progress" />
+      <span>making it an mp3… {Math.round(converting * 100)}%</span>
+    </div>}
     {progress !== null && <div className="admin-progress">
       <progress max={1} value={progress} aria-label="upload progress" />
       <span>uploading… {Math.round(progress * 100)}%</span>
