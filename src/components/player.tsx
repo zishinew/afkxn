@@ -46,7 +46,9 @@ export function usePlayer() {
 
 function makeAudio(src?: string) {
   const audio = new Audio();
-  audio.preload = "auto";
+  // Nothing downloads until it plays. Supabase charges for every byte it sends, and the
+  // entry music used to download on every visit, even for people who never clicked in.
+  audio.preload = "none";
   // Lets the level meter read files from Supabase Storage later (it sends CORS headers).
   audio.crossOrigin = "anonymous";
   if (src) audio.src = src;

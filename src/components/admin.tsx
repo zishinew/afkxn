@@ -78,6 +78,10 @@ async function uploadFile(kind: UploadKind, file: File, onProgress: (share: numb
     const request = new XMLHttpRequest();
     request.open("PUT", link.uploadUrl);
     request.setRequestHeader("Content-Type", type);
+    // Supabase sends this header with the file, so browsers and its CDN keep a copy instead
+    // of downloading it from storage every time. Safe for a year: every upload gets a new
+    // path, so a file never changes under its address.
+    request.setRequestHeader("Cache-Control", "max-age=31536000");
     request.upload.onprogress = event => event.lengthComputable && onProgress(event.loaded / event.total);
     request.onload = () => {
       if (request.status < 300) return resolve();
